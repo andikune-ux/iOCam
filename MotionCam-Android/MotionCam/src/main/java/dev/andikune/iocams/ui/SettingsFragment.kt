@@ -32,7 +32,7 @@ class SettingsFragment : Fragment() {
 
         viewModel.jpegQuality.observe(viewLifecycleOwner) { value ->
             binding.jpegQualityText.text = String.format(Locale.US, "%d%%", value)
-            viewModel.save(context)
+            viewModel.save(requireContext())
         }
 
         viewModel.cameraPreviewQuality.observe(viewLifecycleOwner) { value ->
@@ -44,17 +44,17 @@ class SettingsFragment : Fragment() {
                     else -> R.string.low
                 }
             )
-            viewModel.save(context)
+            viewModel.save(requireContext())
         }
 
         viewModel.dualExposureControls.observe(viewLifecycleOwner) { value ->
             binding.cameraQualitySeekBar.isEnabled = value
-            viewModel.save(context)
+            viewModel.save(requireContext())
         }
 
-        viewModel.autoNightMode.observe(viewLifecycleOwner) { viewModel.save(context) }
-        viewModel.raw10.observe(viewLifecycleOwner) { viewModel.save(context) }
-        viewModel.raw16.observe(viewLifecycleOwner) { viewModel.save(context) }
+        viewModel.autoNightMode.observe(viewLifecycleOwner) { viewModel.save(requireContext()) }
+        viewModel.raw10.observe(viewLifecycleOwner) { viewModel.save(requireContext()) }
+        viewModel.raw16.observe(viewLifecycleOwner) { viewModel.save(requireContext()) }
     }
 
     override fun onCreateView(
