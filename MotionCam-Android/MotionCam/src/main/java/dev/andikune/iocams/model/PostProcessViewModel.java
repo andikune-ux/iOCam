@@ -264,8 +264,9 @@ public class PostProcessViewModel extends ViewModel {
                 CameraManualControl.GetClosestShutterSpeed(shutterSpeed),
                 CameraManualControl.GetClosestIso(CameraManualControl.GetIsoValuesInRange(100, 6400), iso));
 
+        // Use a safe fallback when camera metadata does not expose an aperture.
         float a = 1.6f;
-        if(cameraApertures == null || cameraApertures.length == 0)
+        if(cameraApertures != null && cameraApertures.length > 0)
             a = cameraApertures[0];
 
         DenoiseSettings denoiseSettings = new DenoiseSettings(0, (float) exposure.getEv(a), settings.shadows);
