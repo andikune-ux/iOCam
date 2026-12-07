@@ -106,9 +106,12 @@ build_expat() {
 build_exiv2() {
 	LIBEXIV2_ARCHIVE="libexiv2-${LIBEXIV2_VERSION}-Source.tar.gz"	
 
-	curl -L https://www.exiv2.org/builds/exiv2-${LIBEXIV2_VERSION}-Source.tar.gz --output ${LIBEXIV2_ARCHIVE}
+	curl --fail --location --retry 3 --retry-all-errors https://github.com/Exiv2/exiv2/releases/download/v${LIBEXIV2_VERSION}/exiv2-${LIBEXIV2_VERSION}-Source.tar.gz --output ${LIBEXIV2_ARCHIVE}
 
-	tar -xvf ${LIBEXIV2_ARCHIVE}
+	# Reject HTML error pages or truncated downloads before extraction.
+	test -s "${LIBEXIV2_ARCHIVE}"
+	tar -tzf "${LIBEXIV2_ARCHIVE}" >/dev/null
+	tar -xvf "${LIBEXIV2_ARCHIVE}"
 
 	pushd exiv2-${LIBEXIV2_VERSION}-Source
 
