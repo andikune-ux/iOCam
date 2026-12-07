@@ -2,6 +2,7 @@ package dev.andikune.iocams
 
 import android.app.ActivityManager
 import android.app.Application
+import android.app.ApplicationExitInfo
 import android.os.Build
 import android.util.Log
 import java.io.File
