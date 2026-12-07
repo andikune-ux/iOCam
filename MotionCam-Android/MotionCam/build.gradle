@@ -1,18 +1,24 @@
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
 
 android {
-    namespace 'dev.andikune.iocams'
-    compileSdkVersion 33
+    signingConfigs {
+        garbage_key {
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+            storeFile file('../keystore/debug.keystore')
+            storePassword 'android'
+        }
+    }
+    compileSdkVersion 30
     defaultConfig {
         applicationId "dev.andikune.iocams"
         minSdkVersion 24
-        targetSdkVersion 33
+        targetSdkVersion 30
         versionCode 35
         versionName "3.0.5"
         externalNativeBuild {
             cmake {
-                version "3.22.1"
+                version "3.10.3"
                 cppFlags "-frtti -fexceptions"
                 arguments "-DANDROID_STL=c++_shared"
             }
@@ -21,6 +27,7 @@ android {
             debugSymbolLevel 'SYMBOL_TABLE'
             abiFilters 'arm64-v8a'
         }
+        signingConfig signingConfigs.garbage_key
     }
     buildTypes {
         release {
@@ -45,13 +52,11 @@ android {
         sourceCompatibility = 1.8
         targetCompatibility = 1.8
     }
-    kotlinOptions {
-        jvmTarget = '1.8'
-    }
     buildFeatures {
         dataBinding true
         viewBinding true
     }
+    buildToolsVersion '30.0.3'
     ndkVersion '22.1.7171670'
 }
 
