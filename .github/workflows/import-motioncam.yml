@@ -1,0 +1,92 @@
+name: Import MotionCam upstream into iOCam
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iocam-upstream-import
+  cancel-in-progress: false
+
+jobs:
+  import-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout iOCam master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Fetch MotionCam upstream
+        run: |
+          git clone --depth 1 https://github.com/f0enix/motioncam.git /tmp/motioncam
+
+      - name: Import source and apply iOCam identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf MotionCam-Android libMotionCam
+          cp -a /tmp/motioncam/MotionCam-Android ./MotionCam-Android
+          cp -a /tmp/motioncam/libMotionCam ./libMotionCam
+          cp /tmp/motioncam/LICENSE ./LICENSE
+          cp /tmp/motioncam/setupenv.sh ./setupenv.sh
+
+          APP="MotionCam-Android/MotionCam"
+          sed -i 's/applicationId "com.motioncam"/applicationId "dev.andikune.iocams"/' "$APP/build.gradle"
+          sed -i 's/package="com.motioncam"/package="dev.andikune.iocams"/' "$APP/src/main/AndroidManifest.xml"
+
+          # Update Java/Kotlin package references and native JNI symbol names.
+          while IFS= read -r -d '' file; do
+            if grep -IqE 'com\.motioncam|Java_com_motioncam' "$file"; then
+              sed -i \
+                -e 's/com\.motioncam/dev.andikune.iocams/g' \
+                -e 's/Java_com_motioncam/Java_dev_andikune_iocams/g' \
+                "$file"
+            fi
+          done < <(find MotionCam-Android libMotionCam -type f -print0)
+
+          JAVA_ROOT="$APP/src/main/java"
+          mkdir -p "$JAVA_ROOT/dev/andikune"
+          if [ -d "$JAVA_ROOT/com/motioncam" ]; then
+            mv "$JAVA_ROOT/com/motioncam" "$JAVA_ROOT/dev/andikune/iocams"
+          fi
+          rm -rf "$JAVA_ROOT/com"
+
+          # Update visible application name without changing upstream camera behavior.
+          find "$APP/src/main/res" -type f -name '*.xml' -print0 |
+            xargs -0 sed -i 's/>MotionCam</>iOCam</g'
+
+          cat > MOTIONCAM_UPSTREAM.md <<'EOF'
+          # MotionCam upstream attribution
+
+          iOCam is based on the public MotionCam Android project by f0enix:
+          https://github.com/f0enix/motioncam
+
+          The upstream camera pipeline and computational photography engine are retained as the starting point.
+          Upstream source is licensed under GNU GPL-3.0; see LICENSE and preserve all third-party notices.
+          iOCam package/application ID: dev.andikune.iocams.
+
+          This import is the source-preservation and identity-migration stage. Kotlin conversion and Liquid Glass
+          UI modernization are tracked as subsequent porting work; the presence of this import alone does not
+          mean those stages are complete.
+          EOF
+
+          if grep -RIn --exclude-dir=.git 'com\.example' MotionCam-Android libMotionCam; then
+            echo "Unexpected com.example reference found"
+            exit 1
+          fi
+
+      - name: Commit imported upstream
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MotionCam-Android libMotionCam LICENSE setupenv.sh MOTIONCAM_UPSTREAM.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Import MotionCam source and set iOCam package identity"
+            git push origin HEAD:master
+          fi
