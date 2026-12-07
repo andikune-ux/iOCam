@@ -166,15 +166,15 @@ public class PostProcessFragment extends Fragment implements
 
             if(spatialNoiseWeight == PostProcessViewModel.SpatialDenoiseAggressiveness.OFF) {
                 dataBinding.spatialNoiseText.setText(
-                        Objects.requireNonNull(getActivity()).getString(R.string.denoise_off));
+                        requireActivity().getString(R.string.denoise_off));
             }
             else if(spatialNoiseWeight == PostProcessViewModel.SpatialDenoiseAggressiveness.NORMAL) {
                 dataBinding.spatialNoiseText.setText(
-                        Objects.requireNonNull(getActivity()).getString(R.string.denoise_normal));
+                        requireActivity().getString(R.string.denoise_normal));
             }
             else {
                 dataBinding.spatialNoiseText.setText(
-                        Objects.requireNonNull(getActivity()).getString(R.string.denoise_aggressive));
+                        requireActivity().getString(R.string.denoise_aggressive));
             }
         });
 
