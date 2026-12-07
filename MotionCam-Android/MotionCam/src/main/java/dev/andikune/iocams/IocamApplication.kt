@@ -11,19 +11,27 @@ import java.io.InputStreamReader
 class IocamApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        val crashStore = CrashLogStore(File(filesDir, CRASH_LOG_FILE))
-        capturePreviousProcessCrash(crashStore)
 
+        val crashStore = CrashLogStore(File(filesDir, CRASH_LOG_FILE))
+        // Install the handler before doing any recovery work, so recovery itself
+        // cannot fail without leaving a report for the next launch.
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
                 crashStore.save(throwable)
-            } catch (storageError: Exception) {
+            } catch (storageError: Throwable) {
                 Log.e(TAG, "Unable to persist crash log", storageError)
             } finally {
-                previousHandler?.uncaughtException(thread, throwable)
+                if (previousHandler != null) {
+                    previousHandler.uncaughtException(thread, throwable)
+                } else {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                    kotlin.system.exitProcess(10)
+                }
             }
         }
+
+        capturePreviousProcessCrash(crashStore)
     }
 
     private fun capturePreviousProcessCrash(crashStore: CrashLogStore) {
@@ -46,9 +54,12 @@ class IocamApplication : Application() {
                 ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Startup initialization failure"
                 else -> "Process exit"
             }
-            val trace = previousExit.traceInputStream?.use { stream ->
-                InputStreamReader(stream).readText()
-            }.orEmpty()
+            val trace = try {
+                previousExit.traceInputStream?.use { stream -> InputStreamReader(stream).readText() }.orEmpty()
+            } catch (traceError: Exception) {
+                Log.w(TAG, "Unable to read previous process trace", traceError)
+                ""
+            }
             val report = buildString {
                 append("iOCam previous process failure")
                 append("\nReason: ").append(reason)
