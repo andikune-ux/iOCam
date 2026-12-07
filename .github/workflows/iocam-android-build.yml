@@ -13,9 +13,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: iocam-android-build
-  cancel-in-progress: false
+# Do not use a shared concurrency group: GitHub retains only one pending run per group,
+# which can silently cancel earlier queued builds when commits arrive quickly.
 
 jobs:
   android-debug:
