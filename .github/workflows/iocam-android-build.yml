@@ -30,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Install Android SDK, NDK and CMake
         shell: bash
@@ -64,6 +65,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Install Android SDK, NDK and CMake
         shell: bash
@@ -81,7 +83,20 @@ jobs:
 
       - name: Run Android lint
         working-directory: MotionCam-Android
-        run: ./gradlew --no-daemon --stacktrace :MotionCam:lintDebug
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon --stacktrace :MotionCam:lintDebug
+          lint_status=$?
+          report="MotionCam/build/intermediates/lint_intermediate_text_report/debug/lint-results-debug.txt"
+          if [[ -f "$report" ]]; then
+            echo "::group::Complete Android Lint report"
+            cat "$report"
+            echo "::endgroup::"
+          else
+            echo "Lint text report was not generated at $report"
+          fi
+          exit "$lint_status"
 
   android-debug:
     name: Build Debug APK
@@ -98,6 +113,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Install Android SDK, NDK and CMake
         shell: bash
@@ -112,6 +128,16 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;22.1.7171670" "cmake;3.22.1"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/22.1.7171670" >> "$GITHUB_ENV"
+
+      - name: Restore native dependency build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            tmp
+            libMotionCam/thirdparty
+          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt') }}
+          restore-keys: |
+            iocam-native-arm64-ndk22-cmake322-
 
       - name: Build native dependencies from upstream sources
         shell: bash
