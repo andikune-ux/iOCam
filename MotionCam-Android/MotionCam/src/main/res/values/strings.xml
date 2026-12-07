@@ -80,4 +80,10 @@
     <string name="preview_colour">COLOUR</string>
     <string name="preview_tint">TINT</string>
     <string name="preview_warmth">WARMTH</string>
+    <string name="crash_log_title">Log crash sebelumnya</string>
+    <string name="crash_log_copy">Salin</string>
+    <string name="crash_log_delete">Hapus</string>
+    <string name="crash_log_back">Kembali</string>
+    <string name="crash_log_copied">Log crash disalin</string>
+    <string name="crash_log_delete_failed">Gagal menghapus log crash</string>
 </resources>
