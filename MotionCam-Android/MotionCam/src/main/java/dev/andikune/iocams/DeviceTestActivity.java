@@ -172,7 +172,7 @@ public class DeviceTestActivity extends AppCompatActivity {
                     else if (row.startsWith("[INFO]")) unknown++;
                 }
             }
-        } catch (CameraAccessException | SecurityException | RuntimeException e) {
+        } catch (CameraAccessException | RuntimeException e) {
             addLine("[INFO] Pemeriksaan kamera gagal: " + e.getClass().getSimpleName()
                     + (e.getMessage() == null ? "" : " — " + e.getMessage()), true);
             unknown++;
