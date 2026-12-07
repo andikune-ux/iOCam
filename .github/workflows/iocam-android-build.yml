@@ -144,6 +144,7 @@ jobs:
             iocam-native-arm64-ndk22-cmake322-
 
       - name: Build native dependencies from upstream sources
+        id: native
         shell: bash
         run: |
           set -euo pipefail
@@ -154,6 +155,20 @@ jobs:
           export PATH="$ANDROID_SDK_ROOT/cmake/3.22.1/bin:$PATH"
           export BUILD_JOBS="$(nproc)"
           bash ./setupenv.sh
+
+      # Save native outputs as soon as they are complete, even if a later
+      # Gradle/APK step fails. This prevents the expensive native build from
+      # repeating on the next application-only change.
+      - name: Save native dependency build cache
+        if: steps.native.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            tmp
+            libMotionCam/thirdparty
+            libMotionCam/libMotionCam/halide
+            MotionCam-Android/MotionCam/.cxx
+          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt', 'libMotionCam/libMotionCam/generators/**') }}
 
       - name: Check native prebuilt dependencies
         shell: bash
