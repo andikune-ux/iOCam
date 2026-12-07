@@ -9,7 +9,6 @@ import dev.andikune.iocams.camera.NativeCameraBuffer
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics
 import kotlin.math.abs
 import kotlin.math.round
-import kotlin.math.toDegrees
 
 class SensorEventManager(
     context: Context,
@@ -73,8 +72,8 @@ class SensorEventManager(
         )
         SensorManager.getOrientation(rotationMatrix, orientationAngles)
 
-        var pitch = round(orientationAngles[1].toDegrees()).toInt()
-        var roll = round(orientationAngles[2].toDegrees()).toInt()
+        var pitch = round(Math.toDegrees(orientationAngles[1].toDouble())).toInt()
+        var roll = round(Math.toDegrees(orientationAngles[2].toDouble())).toInt()
 
         orientationRoll.addValue(roll.toDouble())
         orientationPitch.addValue(pitch.toDouble())
