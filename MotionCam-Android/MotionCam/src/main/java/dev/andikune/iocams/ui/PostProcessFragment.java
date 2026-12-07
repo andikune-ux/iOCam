@@ -232,7 +232,7 @@ public class PostProcessFragment extends Fragment implements
 
         mViewModel = new ViewModelProvider(this).get(PostProcessViewModel.class);
 
-        mSmallPreviewList = Objects.requireNonNull(getView()).findViewById(R.id.previewList);
+        mSmallPreviewList = requireView().findViewById(R.id.previewList);
         mPreviewPager = getView().findViewById(R.id.previewPager);
 
         // Set layout manager for preview list
@@ -377,7 +377,7 @@ public class PostProcessFragment extends Fragment implements
 
         if(adapter != null) {
             // Disable save button and show progress until we have captured the image
-            Objects.requireNonNull(getView()).findViewById(R.id.saveBtn).setEnabled(false);
+            requireView().findViewById(R.id.saveBtn).setEnabled(false);
 
             // Flash preview frame to indicate capture
             getView().findViewById(R.id.previewFrame).setAlpha(0.25f);
@@ -413,7 +413,7 @@ public class PostProcessFragment extends Fragment implements
         String isoText = String.valueOf(images.get(index).iso);
         String shutterSpeedText = CameraManualControl.GetClosestShutterSpeed(images.get(index).exposureTime).toString();
 
-        ((TextView) Objects.requireNonNull(getView()).findViewById(R.id.isoText)).setText(isoText);
+        ((TextView) requireView().findViewById(R.id.isoText)).setText(isoText);
         ((TextView) getView().findViewById(R.id.shutterSpeedText)).setText(shutterSpeedText);
 
         updatePreview(AsyncNativeCameraOps.PreviewSize.LARGE);
@@ -456,7 +456,7 @@ public class PostProcessFragment extends Fragment implements
         Log.i(TAG, "Image captured!");
 
         // Restore save button
-        Objects.requireNonNull(getView())
+        requireView()
                 .findViewById(R.id.saveBtn).setEnabled(true);
 
         // Start service to process the image
@@ -465,7 +465,7 @@ public class PostProcessFragment extends Fragment implements
         intent.putExtra(ProcessorService.METADATA_PATH_KEY, CameraProfile.getRootOutputPath(getContext()).getPath());
         intent.putExtra(ProcessorService.RECEIVER_KEY, mProgressReceiver);
 
-        Objects.requireNonNull(getActivity()).startService(intent);
+        requireActivity().startService(intent);
     }
 
     @Override
