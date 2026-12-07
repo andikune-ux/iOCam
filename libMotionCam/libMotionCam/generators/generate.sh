@@ -15,6 +15,16 @@ else
 	export LD_LIBRARY_PATH=${HALIDE_PATH}/lib
 fi
 
+# Reuse generated Android Halide libraries across Debug and Release workflows.
+# The cache stamp is tied to all generator sources and the Halide tool entry point.
+GENERATOR_HASH="$(sha256sum DenoiseGenerator.cpp PostProcessGenerator.cpp CameraPreviewGenerator.cpp DenoiseFillGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp | sha256sum | cut -d' ' -f1)"
+GENERATOR_STAMP="../halide/.iocam-generator-${GENERATOR_HASH}"
+GENERATED_LIB_COUNT="$(find ../halide/arm-64-android -maxdepth 1 -type f -name '*.a' 2>/dev/null | wc -l | tr -d ' ')"
+if [[ -f "${GENERATOR_STAMP}" && "${GENERATED_LIB_COUNT}" -ge 25 ]]; then
+	echo "Halide Android generators are up to date; reusing ${GENERATED_LIB_COUNT} cached libraries."
+	exit 0
+fi
+
 rm -rf tmp
 mkdir -p tmp
 
@@ -152,3 +162,6 @@ build_denoise arm-64-android arm-64-android
 build_postprocess arm-64-android arm-64-android
 build_camera_preview arm-64-android arm-64-android
 build_runtime arm-64-android arm-64-android
+
+# Mark the generated libraries only after every generator completed successfully.
+touch "${GENERATOR_STAMP}"
