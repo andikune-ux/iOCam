@@ -156,7 +156,9 @@ public class DeviceTestActivity extends AppCompatActivity {
                     rows.add("Kamera fisik dalam logical camera: " + c.getPhysicalCameraIds().size());
                 }
 
-                boolean gcamIndicators = level != null && level >= CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL
+                boolean gcamIndicators = level != null
+                        && (level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL
+                        || level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3)
                         && raw && manualSensor && manualPost;
                 rows.add("[INFO] Indikator kompatibilitas GCam: " +
                         (gcamIndicators ? "cukup lengkap (bukan jaminan semua port GCam berjalan)" :
