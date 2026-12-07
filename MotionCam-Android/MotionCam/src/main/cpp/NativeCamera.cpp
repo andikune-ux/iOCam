@@ -400,7 +400,7 @@ jobject JNICALL Java_dev_andikune_iocams_camera_NativeCameraSessionBridge_GetMet
     auto cameraDesc = sessionManager->getCameraDescription(cameraId);
 
     // Construct result
-    jclass nativeCameraMetadataClass = env->FindClass("com/motioncam/camera/NativeCameraMetadata");
+    jclass nativeCameraMetadataClass = env->FindClass("dev/andikune/iocams/camera/NativeCameraMetadata");
 
     jfloatArray apertures = env->NewFloatArray(cameraDesc->metadata.apertures.size());
 
@@ -516,7 +516,7 @@ JNIEXPORT jobjectArray JNICALL Java_dev_andikune_iocams_camera_NativeCameraSessi
     }
 
     // Construct result
-    jclass nativeCameraBufferClass = env->FindClass("com/motioncam/camera/NativeCameraBuffer");
+    jclass nativeCameraBufferClass = env->FindClass("dev/andikune/iocams/camera/NativeCameraBuffer");
     jobjectArray result = nullptr;
 
     // Return available buffers
@@ -751,7 +751,7 @@ JNIEXPORT jobjectArray JNICALL Java_dev_andikune_iocams_camera_NativeCameraSessi
 
     auto supportedCameras = sessionManager->getSupportedCameras();
 
-    jclass nativeCameraInfoClass = env->FindClass("com/motioncam/camera/NativeCameraInfo");
+    jclass nativeCameraInfoClass = env->FindClass("dev/andikune/iocams/camera/NativeCameraInfo");
 
     jobjectArray result = env->NewObjectArray(static_cast<jsize>(supportedCameras.size()), nativeCameraInfoClass, nullptr);
     if(result == nullptr)
