@@ -18,10 +18,10 @@ fi
 rm -rf tmp
 mkdir -p tmp
 
-g++ DenoiseGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -o3 -std=c++17 -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/denoise_generator
-g++ PostProcessGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -o3 -std=c++17 -Wall -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/postprocess_generator
-g++ CameraPreviewGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -o3 -std=c++17 -Wall -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/camera_preview_generator
-g++ DenoiseFillGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -o3 -std=c++17 -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/denoise_fill_generator
+g++ DenoiseGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -O3 -std=c++17 -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/denoise_generator
+g++ PostProcessGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -O3 -std=c++17 -Wall -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/postprocess_generator
+g++ CameraPreviewGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -O3 -std=c++17 -Wall -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/camera_preview_generator
+g++ DenoiseFillGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp -v -g -O3 -std=c++17 -I ${HALIDE_PATH}/include -L ${HALIDE_PATH}/lib -lHalide -lpthread -ldl -o ./tmp/denoise_fill_generator
 
 function build_denoise() {
 	TARGET=$1
@@ -148,7 +148,7 @@ function build_runtime() {
 
 mkdir -p ../halide/arm-64-android
 
-build_denoise arm-64-android-sve2 arm-64-android
-build_postprocess arm-64-android-sve2 arm-64-android
-build_camera_preview arm-64-android-sve2 arm-64-android
-build_runtime arm-64-android-sve2 arm-64-android
+build_denoise arm-64-android arm-64-android
+build_postprocess arm-64-android arm-64-android
+build_camera_preview arm-64-android arm-64-android
+build_runtime arm-64-android arm-64-android
