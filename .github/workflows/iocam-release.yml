@@ -50,6 +50,7 @@ jobs:
             tmp
             libMotionCam/thirdparty
             libMotionCam/libMotionCam/halide
+            MotionCam-Android/MotionCam/.cxx
           key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt', 'libMotionCam/libMotionCam/generators/**') }}
           restore-keys: |
             iocam-native-arm64-ndk22-cmake322-
