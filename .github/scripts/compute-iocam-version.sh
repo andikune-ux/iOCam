@@ -90,6 +90,8 @@ else
     echo "::error::Version ordinal outside supported range: $ORDINAL"
     exit 1
   fi
+  TAG_MAJOR="$MAJOR"
+  TAG_DAY="$DAY"
   TAG="une-dev-v.$MAJOR.$DAY.$ORDINAL"
   VERSION_DAY_OF_YEAR="$(TZ=Asia/Jakarta date -d "$TODAY" +%j)"
 fi
