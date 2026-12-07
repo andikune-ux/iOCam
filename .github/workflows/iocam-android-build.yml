@@ -8,6 +8,7 @@ on:
       - 'libMotionCam/**'
       - 'setupenv.sh'
       - '.github/workflows/iocam-android-build.yml'
+      - '.github/workflows/iocam-release.yml'
       - '.github/scripts/**'
       - '.versioning/**'
   workflow_dispatch:
