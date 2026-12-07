@@ -18,7 +18,7 @@ class ProcessorReceiver(handler: Handler) : ResultReceiver(handler) {
 
     private var receiver: Receiver? = null
 
-    fun setReceiver(receiver: Receiver) {
+    fun setReceiver(receiver: Receiver?) {
         this.receiver = receiver
     }
 
