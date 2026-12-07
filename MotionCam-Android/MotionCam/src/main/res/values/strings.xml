@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Motion Cam</string>
+    <string name="app_name">iOCam</string>
     <string name="light">Light</string>
     <string name="shadows">Shadows</string>
     <string name="highlights">Highlights</string>
