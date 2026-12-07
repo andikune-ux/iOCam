@@ -55,9 +55,6 @@ class PostProcessPreviewAdapter(
 
         override fun hashCode(): Int = buffer.timestamp.hashCode()
 
-        fun setPreview(bitmap: Bitmap?) {
-            preview = bitmap
-        }
     }
 
     private val inflater: LayoutInflater = LayoutInflater.from(context)
@@ -113,7 +110,7 @@ class PostProcessPreviewAdapter(
         val index = items.indexOfFirst { it.buffer.timestamp == buffer.timestamp }
         if (index < 0) return
 
-        items[index].setPreview(image)
+        items[index].preview = image
         notifyItemChanged(index)
     }
 
