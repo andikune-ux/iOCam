@@ -303,7 +303,6 @@ public class CameraActivity extends AppCompatActivity implements
         super.onCreate(savedInstanceState);
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        onWindowFocusChanged(true);
 
         // Clear out previous preview files
         File previewDirectory = new File(getFilesDir(), ProcessorService.PREVIEW_PATH);
