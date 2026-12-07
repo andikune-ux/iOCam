@@ -36,6 +36,9 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import androidx.constraintlayout.motion.widget.MotionLayout;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -396,6 +399,34 @@ public class CameraActivity extends AppCompatActivity implements
         mFusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         requestPermissions();
+        showPreviousCrashIfAvailable();
+    }
+
+    private void showPreviousCrashIfAvailable() {
+        File crashFile = new File(getFilesDir(), IocamApplication.CRASH_LOG_FILE);
+        CrashLogStore crashLogStore = new CrashLogStore(crashFile);
+        String crashLog = crashLogStore.read();
+        if (crashLog == null || crashLog.trim().isEmpty()) return;
+
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.BasicDialog)
+                .setTitle(R.string.crash_log_title)
+                .setMessage(crashLog)
+                .setCancelable(false)
+                .setPositiveButton(R.string.crash_log_copy, (d, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.crash_log_title), crashLog));
+                        android.widget.Toast.makeText(this, R.string.crash_log_copied, android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNeutralButton(R.string.crash_log_delete, (d, which) -> {
+                    if (!crashLogStore.delete()) {
+                        android.widget.Toast.makeText(this, R.string.crash_log_delete_failed, android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(R.string.crash_log_back, (d, which) -> d.dismiss())
+                .create();
+        dialog.show();
     }
 
     private void open(View view) {
