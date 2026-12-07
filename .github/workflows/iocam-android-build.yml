@@ -94,6 +94,14 @@ jobs:
               sys.exit(1)
           PY
 
+      - name: Run unit tests
+        working-directory: MotionCam-Android
+        run: ./gradlew --no-daemon --stacktrace :MotionCam:testDebugUnitTest
+
+      - name: Run Android lint
+        working-directory: MotionCam-Android
+        run: ./gradlew --no-daemon --stacktrace :MotionCam:lintDebug
+
       - name: Build debug APK
         working-directory: MotionCam-Android
         run: ./gradlew --no-daemon --stacktrace :MotionCam:assembleDebug
