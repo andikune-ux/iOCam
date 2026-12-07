@@ -45,13 +45,12 @@ jobs:
             SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           fi
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;22.1.7171670" "cmake;3.22.1"
+          "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/22.1.7171670" >> "$GITHUB_ENV"
 
       - name: Run unit tests
         working-directory: MotionCam-Android
-        run: ./gradlew --no-daemon --stacktrace :MotionCam:testDebugUnitTest
+        run: ./gradlew --no-daemon --parallel --build-cache --stacktrace :MotionCam:testDebugUnitTest
 
   lint:
     name: Android Lint
@@ -80,16 +79,15 @@ jobs:
             SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           fi
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;22.1.7171670" "cmake;3.22.1"
+          "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/22.1.7171670" >> "$GITHUB_ENV"
 
       - name: Run Android lint
         working-directory: MotionCam-Android
         shell: bash
         run: |
           set +e
-          ./gradlew --no-daemon --stacktrace :MotionCam:lintDebug
+          ./gradlew --no-daemon --parallel --build-cache --stacktrace :MotionCam:lintDebug
           lint_status=$?
           report="MotionCam/build/intermediates/lint_intermediate_text_report/debug/lint-results-debug.txt"
           if [[ -f "$report" ]]; then
@@ -139,7 +137,8 @@ jobs:
           path: |
             tmp
             libMotionCam/thirdparty
-          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt') }}
+            libMotionCam/libMotionCam/halide
+          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt', 'libMotionCam/libMotionCam/generators/**') }}
           restore-keys: |
             iocam-native-arm64-ndk22-cmake322-
 
@@ -152,6 +151,7 @@ jobs:
           export ANDROID_NDK="$ANDROID_NDK_HOME"
           export LLVM_DIR=/usr
           export PATH="$ANDROID_SDK_ROOT/cmake/3.22.1/bin:$PATH"
+          export BUILD_JOBS="$(nproc)"
           bash ./setupenv.sh
 
       - name: Check native prebuilt dependencies
@@ -207,7 +207,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: MotionCam-Android
-        run: ./gradlew --no-daemon --stacktrace :MotionCam:assembleDebug
+        run: ./gradlew --no-daemon --parallel --build-cache --stacktrace :MotionCam:assembleDebug
 
       - name: Upload debug APK
         if: success()
