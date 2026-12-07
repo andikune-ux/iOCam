@@ -2,6 +2,7 @@ package dev.andikune.iocams.ui;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -89,6 +90,9 @@ public class SettingsFragment extends Fragment {
 
         dataBinding.setViewModel(mViewModel);
         dataBinding.setLifecycleOwner(this);
+
+        getView().findViewById(R.id.deviceTestButton).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), dev.andikune.iocams.DeviceTestActivity.class)));
 
         // Update maximum memory use
         ActivityManager activityManager = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
