@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euxo pipefail
-export ANDROID_NDK="$(brew --prefix)/share/android-ndk"
-export LLVM_DIR=/usr/local/Cellar/llvm/12.0.0/lib/cmake
+export ANDROID_NDK="${ANDROID_NDK:-${ANDROID_NDK_HOME:-}}"
+export LLVM_DIR="${LLVM_DIR:-/usr}"
 if [[ -z "${ANDROID_NDK-}" ]]; then
 	echo -e "Please set ANDROID_NDK to point to the NDK installation path"
 	exit 1
@@ -100,7 +100,7 @@ build_expat() {
 }
 
 build_exiv2() {
-	LIBEXIV2_ARCHIVE="libexiv2-${LIBEXPAT_VERSION}.tar.gz"	
+	LIBEXIV2_ARCHIVE="libexiv2-${LIBEXIV2_VERSION}-Source.tar.gz"	
 
 	curl -L https://www.exiv2.org/builds/exiv2-${LIBEXIV2_VERSION}-Source.tar.gz --output ${LIBEXIV2_ARCHIVE}
 
@@ -169,12 +169,12 @@ build_zstd() {
 }
 
 build_halide() {
-	if [ ! -f "Halide-12.0.1-x86-64-osx-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz" ]; then
+	if [ ! -f "Halide-12.0.1-x86-64-linux-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz" ]; then
 		wget https://github.com/halide/Halide/releases/download/v12.0.1/Halide-12.0.1-x86-64-osx-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz
 	fi
 	tar -xf Halide-12.0.1-x86-64-osx-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz
 	
-	mv Halide-12.0.1-x86-64-osx halide
+	mv Halide-12.0.1-x86-64-linux halide
 	cp -r halide ../libMotionCam/thirdparty/halide
 	rm -rf halide
 
@@ -190,21 +190,21 @@ halide_generate() {
 }
 
 # Build dependencies
-# if [ ! -f ".opencv-${OPENCV_VERSION}" ]; then
-#     build_opencv
-# fi
+if [ ! -f ".opencv-${OPENCV_VERSION}" ]; then
+    build_opencv
+fi
 
-# if [ ! -f ".expat-${LIBEXPAT_VERSION}" ]; then
-# 	build_expat
-# fi
+if [ ! -f ".expat-${LIBEXPAT_VERSION}" ]; then
+    build_expat
+fi
 
 # if [ ! -f ".exiv2-${LIBEXIV2_VERSION}" ]; then
 # 	build_exiv2
 # fi
 
-# if [ ! -f ".zstd-${ZSTD_VERSION}" ]; then
-# 	build_zstd
-# fi
+if [ ! -f ".zstd-${ZSTD_VERSION}" ]; then
+    build_zstd
+fi
 
 if [ ! -f ".halide" ]; then
 	build_halide
