@@ -137,3 +137,5 @@ jobs:
           generate_release_notes: true
           files: MotionCam-Android/MotionCam/build/outputs/apk/release/*.apk
           fail_on_unmatched_files: true
+
+# Keep the release trigger mirrored on the default branch; release source is always the validated master SHA.
