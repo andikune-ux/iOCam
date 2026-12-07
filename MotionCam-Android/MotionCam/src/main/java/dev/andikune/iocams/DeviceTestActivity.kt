@@ -124,8 +124,8 @@ class DeviceTestActivity : AppCompatActivity() {
                         contains(af, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                     )
                 )
-                rows.add(status("Auto exposure", !ae.isNullOrEmpty()))
-                rows.add(status("Auto white balance", !awb.isNullOrEmpty()))
+                rows.add(status("Auto exposure", ae != null && ae.isNotEmpty()))
+                rows.add(status("Auto white balance", awb != null && awb.isNotEmpty()))
 
                 val flash = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)
                 rows.add(status("Flash", flash == true))
@@ -175,7 +175,7 @@ class DeviceTestActivity : AppCompatActivity() {
                 )
 
                 val focal = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
-                if (!focal.isNullOrEmpty()) rows.add("Focal length: ${join(focal)} mm")
+                focal?.let { if (it.isNotEmpty()) rows.add("Focal length: ${join(it)} mm") }
                 val sensor = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                 val pixels = characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
                 if (sensor != null) rows.add("Ukuran sensor: ${sensor.width} × ${sensor.height} mm")
