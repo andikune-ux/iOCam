@@ -35,7 +35,7 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Install Android SDK, NDK and CMake
+      - name: Install Android SDK components
         shell: bash
         run: |
           set -euo pipefail
@@ -69,7 +69,7 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Install Android SDK, NDK and CMake
+      - name: Install Android SDK components
         shell: bash
         run: |
           set -euo pipefail
@@ -117,7 +117,7 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Install Android SDK, NDK and CMake
+      - name: Install Android SDK components
         shell: bash
         run: |
           set -euo pipefail
@@ -138,6 +138,7 @@ jobs:
             tmp
             libMotionCam/thirdparty
             libMotionCam/libMotionCam/halide
+            MotionCam-Android/MotionCam/.cxx
           key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt', 'libMotionCam/libMotionCam/generators/**') }}
           restore-keys: |
             iocam-native-arm64-ndk22-cmake322-
