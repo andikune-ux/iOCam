@@ -17,9 +17,14 @@ fi
 
 # Reuse generated Android Halide libraries across Debug and Release workflows.
 # The cache stamp is tied to all generator sources and the Halide tool entry point.
+# Ensure the output directory exists before probing cached artifacts. With
+# `set -euo pipefail`, find on a missing directory terminates this script
+# before the generators can create it.
+mkdir -p ../halide/arm-64-android
+
 GENERATOR_HASH="$(sha256sum DenoiseGenerator.cpp PostProcessGenerator.cpp CameraPreviewGenerator.cpp DenoiseFillGenerator.cpp ${HALIDE_PATH}/share/Halide/tools/GenGen.cpp | sha256sum | cut -d' ' -f1)"
 GENERATOR_STAMP="../halide/.iocam-generator-${GENERATOR_HASH}"
-GENERATED_LIB_COUNT="$(find ../halide/arm-64-android -maxdepth 1 -type f -name '*.a' 2>/dev/null | wc -l | tr -d ' ')"
+GENERATED_LIB_COUNT="$(find ../halide/arm-64-android -maxdepth 1 -type f -name '*.a' | wc -l | tr -d ' ')"
 if [[ -f "${GENERATOR_STAMP}" && "${GENERATED_LIB_COUNT}" -ge 25 ]]; then
 	echo "Halide Android generators are up to date; reusing ${GENERATED_LIB_COUNT} cached libraries."
 	exit 0
