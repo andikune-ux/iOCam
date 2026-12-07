@@ -198,9 +198,9 @@ if [ ! -f ".expat-${LIBEXPAT_VERSION}" ]; then
     build_expat
 fi
 
-# if [ ! -f ".exiv2-${LIBEXIV2_VERSION}" ]; then
-# 	build_exiv2
-# fi
+if [ ! -f ".exiv2-${LIBEXIV2_VERSION}" ]; then
+    build_exiv2
+fi
 
 if [ ! -f ".zstd-${ZSTD_VERSION}" ]; then
     build_zstd
