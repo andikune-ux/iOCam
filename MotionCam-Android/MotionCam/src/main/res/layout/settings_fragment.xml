@@ -244,6 +244,28 @@
 
                 </RadioGroup>
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:layout_marginBottom="5dp"
+                    android:text="Uji Perangkat"
+                    android:textAppearance="@style/MotionCam.TextAppearance.Small.Bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Periksa Camera2 API, RAW, JPEG, autofocus, stabilisasi, sensor, resolusi, dan indikator kompatibilitas GCam."
+                    android:textAppearance="@style/MotionCam.TextAppearance.Small"
+                    android:textColor="@color/silver" />
+
+                <Button
+                    android:id="@+id/deviceTestButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="UJI KEMAMPUAN KAMERA" />
+
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
