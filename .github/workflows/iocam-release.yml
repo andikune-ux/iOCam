@@ -1,0 +1,137 @@
+name: iOCam Release
+
+on:
+  workflow_run:
+    workflows: ["iOCam Android Build"]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish signed Release APK
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout exact validated source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK, NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          fi
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;22.1.7171670" "cmake;3.22.1"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/22.1.7171670" >> "$GITHUB_ENV"
+
+      - name: Restore native dependency build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            tmp
+            libMotionCam/thirdparty
+          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt') }}
+          restore-keys: |
+            iocam-native-arm64-ndk22-cmake322-
+
+      - name: Build native dependencies from upstream sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang llvm-dev libclang-dev unzip wget curl python3 git
+          export ANDROID_NDK="$ANDROID_NDK_HOME"
+          export LLVM_DIR=/usr
+          export PATH="$ANDROID_SDK_ROOT/cmake/3.22.1/bin:$PATH"
+          bash ./setupenv.sh
+
+      - name: Verify native prebuilt dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          cmake = pathlib.Path("MotionCam-Android/MotionCam/CMakeLists.txt").read_text()
+          imported_paths = re.findall(r"IMPORTED_LOCATION\\s+([^\\s\\)]+)", cmake)
+          replacements = {
+              "${CMAKE_SOURCE_DIR}": "MotionCam-Android/MotionCam",
+              "${thirdparty-libs}": "libMotionCam/thirdparty",
+              "${libmotioncam-src}": "libMotionCam/libMotionCam",
+              "${ANDROID_ABI}": "arm64-v8a",
+              "${halide-android-arch}": "arm-64-android",
+          }
+          missing = []
+          for raw in imported_paths:
+              resolved = raw
+              for token, value in replacements.items():
+                  resolved = resolved.replace(token, value)
+              if not pathlib.Path(resolved).is_file():
+                  missing.append(resolved)
+          print(f"Checked {len(imported_paths)} imported native libraries; missing {len(missing)}")
+          for path in missing:
+              print(f"::error file={path}::Native dependency was not generated")
+          if not imported_paths or missing:
+              sys.exit(1)
+          PY
+
+      - name: Compute release version
+        id: version
+        run: bash .github/scripts/compute-iocam-version.sh
+
+      - name: Restore permanent NSiO signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/andikune-ux/NSiO/main/debug.keystore \
+            --output debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
+          echo "Verified shared NSiO signing certificate"
+
+      - name: Build signed Release APK
+        working-directory: MotionCam-Android
+        run: ./gradlew --no-daemon --stacktrace :MotionCam:assembleRelease
+
+      - name: Verify APK signature and version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          APK="$(find MotionCam-Android/MotionCam/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          apksigner verify --verbose "$APK"
+          aapt dump badging "$APK" | grep -F "versionName='$EXPECTED_VERSION'"
+          sha256sum "$APK"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: ${{ steps.version.outputs.version_name }}
+          target_commitish: ${{ github.event.workflow_run.head_sha }}
+          generate_release_notes: true
+          files: MotionCam-Android/MotionCam/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
