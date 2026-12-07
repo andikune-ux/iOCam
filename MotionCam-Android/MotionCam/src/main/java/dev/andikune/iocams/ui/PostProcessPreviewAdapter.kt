@@ -40,8 +40,8 @@ class PostProcessPreviewAdapter(
             container.addView(bitmapView)
         }
 
-        fun updateBitmap(item: Item?) {
-            if (item != null) bitmapView.setImageBitmap(item.preview)
+        fun updateBitmap(bitmap: Bitmap?) {
+            bitmapView.setImageBitmap(bitmap)
         }
 
         fun getBitmapView(): PhotoView = bitmapView
@@ -74,7 +74,7 @@ class PostProcessPreviewAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = items[position]
-        holder.updateBitmap(item)
+        holder.updateBitmap(item.preview)
         holder.getBitmapView().tag = item.buffer.timestamp
     }
 
