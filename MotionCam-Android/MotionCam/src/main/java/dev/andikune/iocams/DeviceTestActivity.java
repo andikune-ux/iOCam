@@ -2,6 +2,7 @@ package dev.andikune.iocams;
 
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.graphics.ImageFormat;
@@ -98,8 +99,8 @@ public class DeviceTestActivity extends AppCompatActivity {
                 int[] af = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
                 int[] ae = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES);
                 int[] awb = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
-                rows.add(status("Autofocus", contains(af, CameraCharacteristics.CONTROL_AF_MODE_AUTO)
-                        || contains(af, CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_PICTURE)));
+                rows.add(status("Autofocus", contains(af, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                        || contains(af, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)));
                 rows.add(status("Continuous autofocus", contains(af, CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_PICTURE)));
                 rows.add(status("Auto exposure", ae != null && ae.length > 0));
                 rows.add(status("Auto white balance", awb != null && awb.length > 0));
@@ -108,7 +109,7 @@ public class DeviceTestActivity extends AppCompatActivity {
                 rows.add(status("Flash", Boolean.TRUE.equals(flash)));
                 int[] videoStab = c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
                 int[] opticalStab = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
-                rows.add(status("Video stabilization", contains(videoStab, CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_ON)));
+                rows.add(status("Video stabilization", contains(videoStab, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)));
                 rows.add(status("Optical stabilization (OIS)", contains(opticalStab, 1)));
 
                 StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
