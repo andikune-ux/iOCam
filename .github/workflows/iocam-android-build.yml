@@ -60,39 +60,37 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import pathlib, re, sys
-          cmake = pathlib.Path("MotionCam-Android/MotionCam/CMakeLists.txt").read_text()
-          paths = re.findall(r"IMPORTED_LOCATION\\s+([^\\s\\)]+)", cmake)
+          import pathlib
+          import re
+          import sys
+
+          cmake_file = pathlib.Path("MotionCam-Android/MotionCam/CMakeLists.txt")
+          cmake = cmake_file.read_text()
+          imported_paths = re.findall(r"IMPORTED_LOCATION\\s+([^\\s\\)]+)", cmake)
+          replacements = {
+              "${CMAKE_SOURCE_DIR}": "MotionCam-Android/MotionCam",
+              "${thirdparty-libs}": "libMotionCam/thirdparty",
+              "${libmotioncam-src}": "libMotionCam/libMotionCam",
+              "${ANDROID_ABI}": "arm64-v8a",
+              "${halide-android-arch}": "arm-64-android",
+          }
           missing = []
-          for raw in paths:
-              path = raw.replace("${thirdparty-libs}", "libMotionCam/thirdparty")
-              path = path.replace("${libmotioncam-src}", "libMotionCam/libMotionCam")
-              path = path.replace("${ANDROID_ABI}", "arm64-v8a")
-              path = path.replace("${halide-android-arch}", "arm-64-android")
-              path = pathlib.Path(path.rstrip(")"))
+          for raw_path in imported_paths:
+              resolved = raw_path
+              for token, value in replacements.items():
+                  resolved = resolved.replace(token, value)
+              path = pathlib.Path(resolved)
               if not path.is_file():
                   missing.append(str(path))
-          print(f"Checked {len(paths)} imported native libraries; missing {len(missing)}")
+          print(f"Checked {len(imported_paths)} imported native libraries; missing {len(missing)}")
           for path in missing:
               print(f"::error file={path}::Native dependency was not generated")
+          if not imported_paths:
+              print("::error::No IMPORTED_LOCATION entries were detected in CMakeLists.txt")
+              sys.exit(1)
           if missing:
               sys.exit(1)
           PY
-
-          set -euo pipefail
-          missing=0
-          while IFS= read -r path; do
-            [[ -z "$path" ]] && continue
-            if [[ ! -f "$path" ]]; then
-              echo "::error file=$path::Required native dependency is missing"
-              missing=$((missing + 1))
-            fi
-          done < <(sed -n 's/.*IMPORTED_LOCATION[[:space:]]*\(.*\)/\1/p' MotionCam-Android/MotionCam/CMakeLists.txt | sed 's/[[:space:]]*$//' | sed 's#${CMAKE_SOURCE_DIR}#MotionCam-Android/MotionCam#g' | sed 's#${thirdparty-libs}#libMotionCam/thirdparty#g' | sed 's#${libmotioncam-src}#libMotionCam/libMotionCam#g' | sed 's#${ANDROID_ABI}#arm64-v8a#g')
-          echo "Missing imported native libraries: $missing"
-          if [[ "$missing" -gt 0 ]]; then
-            echo "This is an upstream dependency preparation failure, not an Android/Kotlin compile failure."
-            exit 1
-          fi
 
       - name: Build debug APK
         working-directory: MotionCam-Android
