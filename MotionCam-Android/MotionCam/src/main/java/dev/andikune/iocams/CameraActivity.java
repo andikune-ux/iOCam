@@ -1019,6 +1019,12 @@ public class CameraActivity extends AppCompatActivity implements
             }
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            needPermissions.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+
         if(!needPermissions.isEmpty()) {
             String[] permissions = needPermissions.toArray(new String[0]);
             ActivityCompat.requestPermissions(this, permissions, PERMISSION_REQUEST_CODE);
