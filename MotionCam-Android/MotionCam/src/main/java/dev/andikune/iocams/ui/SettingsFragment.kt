@@ -27,7 +27,7 @@ class SettingsFragment : Fragment() {
         viewModel.memoryUseMb.observe(viewLifecycleOwner) { value ->
             val memory = SettingsViewModel.MINIMUM_MEMORY_USE_MB + value
             binding.memoryUseText.text = String.format(Locale.US, "%d MB", memory)
-            viewModel.save(context)
+            viewModel.save(requireContext())
         }
 
         viewModel.jpegQuality.observe(viewLifecycleOwner) { value ->
@@ -86,7 +86,7 @@ class SettingsFragment : Fragment() {
         binding.memoryUseSeekBar.max = maxMemory - SettingsViewModel.MINIMUM_MEMORY_USE_MB
 
         setupObservers(binding)
-        viewModel.load(context)
+        viewModel.load(requireContext())
     }
 
     override fun onPause() {
