@@ -302,6 +302,17 @@ public class CameraActivity extends AppCompatActivity implements
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Keep crash-report presentation isolated from camera startup. If camera
+        // initialization crashes again, the report screen remains available.
+        if (!getIntent().getBooleanExtra(CrashReportActivity.EXTRA_SKIP_REPORT, false)) {
+            File crashReport = new File(getFilesDir(), IocamApplication.CRASH_LOG_FILE);
+            if (crashReport.isFile() && crashReport.length() > 0) {
+                startActivity(new Intent(this, CrashReportActivity.class));
+                finish();
+                return;
+            }
+        }
+
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         // Clear out previous preview files
@@ -314,9 +325,6 @@ public class CameraActivity extends AppCompatActivity implements
 
         mBinding = CameraActivityBinding.inflate(getLayoutInflater());
         setContentView(mBinding.getRoot());
-
-        // Show a saved crash report before permission prompts or camera initialization.
-        showPreviousCrashIfAvailable();
 
         mSettings = new Settings();
         mProgressReceiver = new ProcessorReceiver(new Handler());
@@ -402,33 +410,6 @@ public class CameraActivity extends AppCompatActivity implements
         mFusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         requestPermissions();
-    }
-
-    private void showPreviousCrashIfAvailable() {
-        File crashFile = new File(getFilesDir(), IocamApplication.CRASH_LOG_FILE);
-        CrashLogStore crashLogStore = new CrashLogStore(crashFile);
-        String crashLog = crashLogStore.read();
-        if (crashLog == null || crashLog.trim().isEmpty()) return;
-
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.BasicDialog)
-                .setTitle(R.string.crash_log_title)
-                .setMessage(crashLog)
-                .setCancelable(false)
-                .setPositiveButton(R.string.crash_log_copy, (d, which) -> {
-                    ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (clipboard != null) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.crash_log_title), crashLog));
-                        android.widget.Toast.makeText(this, R.string.crash_log_copied, android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNeutralButton(R.string.crash_log_delete, (d, which) -> {
-                    if (!crashLogStore.delete()) {
-                        android.widget.Toast.makeText(this, R.string.crash_log_delete_failed, android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton(R.string.crash_log_back, (d, which) -> d.dismiss())
-                .create();
-        dialog.show();
     }
 
     private void open(View view) {
