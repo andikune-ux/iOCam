@@ -142,14 +142,14 @@ class AsyncNativeCameraOps(
         val postProcessSettings = settings.clone()
         val executor = if (canSkip) backgroundProcessor else queuedBackgroundProcessor
         executor.submit {
-            var preview = useBitmap
             val size = getPreviewSize(generateSize, buffer)
-
-            if (preview == null ||
-                preview.width != size.width ||
-                preview.height != size.height
+            val preview = if (useBitmap == null ||
+                useBitmap.width != size.width ||
+                useBitmap.height != size.height
             ) {
-                preview = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            } else {
+                useBitmap
             }
 
             cameraSessionBridge.createPreviewImage(
