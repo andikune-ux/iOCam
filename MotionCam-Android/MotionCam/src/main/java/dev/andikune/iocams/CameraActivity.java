@@ -316,6 +316,9 @@ public class CameraActivity extends AppCompatActivity implements
         mBinding = CameraActivityBinding.inflate(getLayoutInflater());
         setContentView(mBinding.getRoot());
 
+        // Show a saved crash report before permission prompts or camera initialization.
+        showPreviousCrashIfAvailable();
+
         mSettings = new Settings();
         mProgressReceiver = new ProcessorReceiver(new Handler());
 
@@ -400,7 +403,6 @@ public class CameraActivity extends AppCompatActivity implements
         mFusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         requestPermissions();
-        showPreviousCrashIfAvailable();
     }
 
     private void showPreviousCrashIfAvailable() {
