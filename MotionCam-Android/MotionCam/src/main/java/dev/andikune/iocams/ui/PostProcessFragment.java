@@ -499,7 +499,7 @@ public class PostProcessFragment extends Fragment implements
     }
 
     @Override
-    public void onSharpnessMeasured(List<Pair<NativeCameraBuffer, Double>> sharpnessList) {
+    public void onSharpnessMeasured(List<? extends Pair<NativeCameraBuffer, Double>> sharpnessList) {
         if(sharpnessList.isEmpty())
             return;
 
