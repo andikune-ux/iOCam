@@ -7,6 +7,7 @@ import android.view.Surface;
 
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory;
 
 import java.io.IOException;
 
@@ -110,7 +111,9 @@ public class NativeCameraSessionBridge implements NativeCameraSessionListener, N
         }
     }
 
-    private final Moshi mJson = new Moshi.Builder().build();
+    private final Moshi mJson = new Moshi.Builder()
+            .addLast(new KotlinJsonAdapterFactory())
+            .build();
     private long mNativeCameraHandle;
     private CameraSessionListener mListener;
     private CameraRawPreviewListener mRawPreviewListener;
