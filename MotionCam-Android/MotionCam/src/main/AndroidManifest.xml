@@ -30,6 +30,8 @@
 
         <service android:name=".processor.ProcessorService" />
 
+        <activity android:name=".CrashReportActivity" android:theme="@style/AppTheme.NoActionBar" />
+
         <activity
             android:name=".CameraActivity"
             android:screenOrientation="portrait"
