@@ -4,6 +4,9 @@ on:
   push:
     branches: [master]
     paths:
+      - 'MotionCam-Android/**'
+      - 'libMotionCam/**'
+      - 'setupenv.sh'
       - '.github/workflows/iocam-android-build.yml'
   workflow_dispatch:
 
