@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
-def iocamVersionName = System.getenv('IOCAM_VERSION_NAME') ?: 'une-dev v.3.7.0'
+def iocamVersionName = System.getenv('IOCAM_VERSION_NAME') ?: 'une-dev v.3.7.1'
 def iocamVersionCode = (System.getenv('IOCAM_VERSION_CODE') ?: '184100001').toInteger()
 def sharedSigningKey = rootProject.file('../debug.keystore')
 
