@@ -98,6 +98,8 @@ jobs:
 
       - name: Compute release version
         id: version
+        env:
+          IOCAM_SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: bash .github/scripts/compute-iocam-version.sh
 
       - name: Restore permanent NSiO signing key
@@ -122,8 +124,8 @@ jobs:
           set -euo pipefail
           APK="$(find MotionCam-Android/MotionCam/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
-          apksigner verify --verbose "$APK"
-          aapt dump badging "$APK" | grep -F "versionName='$EXPECTED_VERSION'"
+          "$ANDROID_HOME/build-tools/33.0.2/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/33.0.2/aapt" dump badging "$APK" | grep -F "versionName='$EXPECTED_VERSION'"
           sha256sum "$APK"
 
       - name: Publish GitHub Release
