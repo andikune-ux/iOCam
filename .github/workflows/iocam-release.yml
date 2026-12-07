@@ -43,26 +43,13 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/22.1.7171670" >> "$GITHUB_ENV"
 
-      - name: Restore native dependency build cache
-        uses: actions/cache@v4
+      - name: Download native dependencies from validated build
+        uses: actions/download-artifact@v4
         with:
-          path: |
-            tmp
-            libMotionCam/thirdparty
-          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt') }}
-          restore-keys: |
-            iocam-native-arm64-ndk22-cmake322-
-
-      - name: Build native dependencies from upstream sources
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake clang llvm-dev libclang-dev unzip wget curl python3 git
-          export ANDROID_NDK="$ANDROID_NDK_HOME"
-          export LLVM_DIR=/usr
-          export PATH="$ANDROID_SDK_ROOT/cmake/3.22.1/bin:$PATH"
-          bash ./setupenv.sh
+          name: iocam-native-deps
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: .
 
       - name: Verify native prebuilt dependencies
         shell: bash
@@ -76,11 +63,11 @@ jobs:
           cmake = pathlib.Path("MotionCam-Android/MotionCam/CMakeLists.txt").read_text()
           imported_paths = re.findall(r"IMPORTED_LOCATION\s+([^\s\)]+)", cmake)
           replacements = {
-              "${CMAKE_SOURCE_DIR}": "MotionCam-Android/MotionCam",
-              "${thirdparty-libs}": "libMotionCam/thirdparty",
-              "${libmotioncam-src}": "libMotionCam/libMotionCam",
-              "${ANDROID_ABI}": "arm64-v8a",
-              "${halide-android-arch}": "arm-64-android",
+              "$" + "{CMAKE_SOURCE_DIR}": "MotionCam-Android/MotionCam",
+              "$" + "{thirdparty-libs}": "libMotionCam/thirdparty",
+              "$" + "{libmotioncam-src}": "libMotionCam/libMotionCam",
+              "$" + "{ANDROID_ABI}": "arm64-v8a",
+              "$" + "{halide-android-arch}": "arm-64-android",
           }
           missing = []
           for raw in imported_paths:
@@ -91,10 +78,18 @@ jobs:
                   missing.append(resolved)
           print(f"Checked {len(imported_paths)} imported native libraries; missing {len(missing)}")
           for path in missing:
-              print(f"::error file={path}::Native dependency was not generated")
+              print(f"::error file={path}::Native dependency was not generated or downloaded")
           if not imported_paths or missing:
               sys.exit(1)
           PY
+
+      - name: Restore CMake object cache (Release)
+        uses: actions/cache@v4
+        with:
+          path: MotionCam-Android/MotionCam/.cxx
+          key: iocam-cxx-release-arm64-ndk22-cmake322-${{ hashFiles('MotionCam-Android/MotionCam/CMakeLists.txt', 'MotionCam-Android/MotionCam/src/main/cpp/**', 'libMotionCam/libMotionCam/source/**', 'libMotionCam/libMotionCam/include/**') }}
+          restore-keys: |
+            iocam-cxx-release-arm64-ndk22-cmake322-
 
       - name: Compute release version
         id: version
@@ -115,6 +110,13 @@ jobs:
       - name: Build signed Release APK
         working-directory: MotionCam-Android
         run: ./gradlew --no-daemon --stacktrace :MotionCam:assembleRelease
+
+      - name: Save CMake object cache (Release)
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: MotionCam-Android/MotionCam/.cxx
+          key: iocam-cxx-release-arm64-ndk22-cmake322-${{ hashFiles('MotionCam-Android/MotionCam/CMakeLists.txt', 'MotionCam-Android/MotionCam/src/main/cpp/**', 'libMotionCam/libMotionCam/source/**', 'libMotionCam/libMotionCam/include/**') }}
 
       - name: Verify APK signature and version
         shell: bash
