@@ -135,7 +135,7 @@ jobs:
 
           cmake_file = pathlib.Path("MotionCam-Android/MotionCam/CMakeLists.txt")
           cmake = cmake_file.read_text()
-          imported_paths = re.findall(r"IMPORTED_LOCATION\\s+([^\\s\\)]+)", cmake)
+          imported_paths = re.findall(r"IMPORTED_LOCATION\s+([^\s\)]+)", cmake)
           replacements = {
               "${CMAKE_SOURCE_DIR}": "MotionCam-Android/MotionCam",
               "${thirdparty-libs}": "libMotionCam/thirdparty",
