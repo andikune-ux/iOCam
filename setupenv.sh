@@ -12,7 +12,11 @@ if [[ -z "${LLVM_DIR-}" ]]; then
 	exit 1
 fi
 
-NUM_CORES="$(python3 -c 'import multiprocessing as mp; print(mp.cpu_count())')"
+BUILD_JOBS="${BUILD_JOBS:-2}"
+if ! [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+	echo "BUILD_JOBS must be a positive integer" >&2
+	exit 1
+fi
 
 ANDROID_ABI="arm64-v8a"
 OPENCV_VERSION="4.5.2"
@@ -44,7 +48,7 @@ build_opencv() {
 		-DCMAKE_ANDROID_NDK_TOOLCHAIN_VERSION=clang -DWITH_TBB=ON -DBUILD_ANDROID_EXAMPLES=OFF -DBUILD_DOCS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_TESTS=OFF -DCPU_BASELINE=NEON 				\
 		-DBUILD_JAVA=OFF -DENABLE_NEON=ON -DCMAKE_TOOLCHAIN_FILE=${ANDROID_NDK}/build/cmake/android.toolchain.cmake ..
 
-	make -j${NUM_CORES}
+	make -j${BUILD_JOBS}
 
 	make install
 
@@ -81,7 +85,7 @@ build_expat() {
 		-DEXPAT_BUILD_DOCS=OFF -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_SHARED_LIBS=OFF 								\
 		-DCMAKE_ANDROID_NDK_TOOLCHAIN_VERSION=clang -DCMAKE_TOOLCHAIN_FILE=${ANDROID_NDK}/build/cmake/android.toolchain.cmake ..
 
-	make -j${NUM_CORES}
+	make -j${BUILD_JOBS}
 
 	make install
 
@@ -117,7 +121,7 @@ build_exiv2() {
 		-DEXPAT_LIBRARY=../../../libMotionCam/thirdparty/expat/lib/libexpat.a -DEXPAT_INCLUDE_DIR=../../../libMotionCam/thirdparty/expat/include 				\
 		-DCMAKE_ANDROID_NDK_TOOLCHAIN_VERSION=clang -DCMAKE_TOOLCHAIN_FILE=${ANDROID_NDK}/build/cmake/android.toolchain.cmake ..
 
-	make -j${NUM_CORES}
+	make -j${BUILD_JOBS}
 
 	make install
 
@@ -150,7 +154,7 @@ build_zstd() {
 		-DANDROID_NATIVE_API_LEVEL=21 -DCMAKE_SYSTEM_VERSION=21 -DANDROID_ABI=${ANDROID_ABI} -DCMAKE_ANDROID_ARCH_ABI=${ANDROID_ABI} -DANDROID_STL=c++_shared 	\
 		-DZSTD_BUILD_STATIC=ON -DZSTD_BUILD_TESTS=OFF -DCMAKE_ANDROID_NDK_TOOLCHAIN_VERSION=clang -DCMAKE_TOOLCHAIN_FILE=${ANDROID_NDK}/build/cmake/android.toolchain.cmake .
 
-	make -j${NUM_CORES}
+	make -j${BUILD_JOBS}
 
 	make install
 
@@ -172,7 +176,7 @@ build_halide() {
 	if [ ! -f "Halide-12.0.1-x86-64-linux-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz" ]; then
 		wget https://github.com/halide/Halide/releases/download/v12.0.1/Halide-12.0.1-x86-64-linux-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz
 	fi
-	tar -xf Halide-12.0.1-x86-64-osx-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz
+	tar -xf Halide-12.0.1-x86-64-linux-5dabcaa9effca1067f907f6c8ea212f3d2b1d99a.tar.gz
 	
 	mv Halide-12.0.1-x86-64-linux halide
 	cp -r halide ../libMotionCam/thirdparty/halide
