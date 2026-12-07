@@ -247,6 +247,17 @@ jobs:
               sys.exit(1)
           PY
 
+      - name: Upload reusable native dependencies
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-native-deps
+          path: |
+            libMotionCam/thirdparty
+            libMotionCam/libMotionCam/halide
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
       - name: Compute deterministic iOCam version
         id: version
         run: bash .github/scripts/compute-iocam-version.sh
