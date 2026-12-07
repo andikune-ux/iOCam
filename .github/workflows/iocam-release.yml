@@ -49,7 +49,8 @@ jobs:
           path: |
             tmp
             libMotionCam/thirdparty
-          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt') }}
+            libMotionCam/libMotionCam/halide
+          key: iocam-native-arm64-ndk22-cmake322-${{ hashFiles('setupenv.sh', 'MotionCam-Android/MotionCam/CMakeLists.txt', 'libMotionCam/libMotionCam/generators/**') }}
           restore-keys: |
             iocam-native-arm64-ndk22-cmake322-
 
@@ -62,6 +63,7 @@ jobs:
           export ANDROID_NDK="$ANDROID_NDK_HOME"
           export LLVM_DIR=/usr
           export PATH="$ANDROID_SDK_ROOT/cmake/3.22.1/bin:$PATH"
+          export BUILD_JOBS="$(nproc)"
           bash ./setupenv.sh
 
       - name: Verify native prebuilt dependencies
@@ -114,7 +116,7 @@ jobs:
 
       - name: Build signed Release APK
         working-directory: MotionCam-Android
-        run: ./gradlew --no-daemon --stacktrace :MotionCam:assembleRelease
+        run: ./gradlew --no-daemon --parallel --build-cache --stacktrace :MotionCam:assembleRelease
 
       - name: Verify APK signature and version
         shell: bash
