@@ -33,6 +33,7 @@ import android.widget.FrameLayout;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
@@ -202,6 +203,7 @@ public class CameraActivity extends AppCompatActivity implements
 
     private Settings mSettings;
     private boolean mHavePermissions;
+    private boolean mUnsupportedCameraNoticeShown;
     private TextureView mTextureView;
     private Surface mSurface;
     private CameraActivityBinding mBinding;
@@ -1083,14 +1085,12 @@ public class CameraActivity extends AppCompatActivity implements
                 mNativeCamera.destroy();
                 mNativeCamera = null;
 
-                // No supported cameras. Display message to user and exist
-                AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(this, R.style.BasicDialog)
-                        .setCancelable(false)
-                        .setTitle(R.string.error)
-                        .setMessage(R.string.not_supported_error)
-                        .setPositiveButton(R.string.ok, (dialog, which) -> finish());
-
-                dialogBuilder.show();
+                // Keep the app open, but do not expose controls that cannot work
+                // on devices without a supported RAW camera.
+                mBinding.captureBtn.setEnabled(false);
+                mBinding.switchCameraBtn.setEnabled(false);
+                mBinding.switchCameraBtn.setVisibility(View.VISIBLE);
+                showUnsupportedCameraToast();
                 return;
             }
             else {
@@ -1116,10 +1116,11 @@ public class CameraActivity extends AppCompatActivity implements
 
         ((SeekBar) findViewById(R.id.manualControlShutterSpeedSeekBar)).setMax(mExposureValues.size() - 1);
 
-        if(mCameraInfos.size() < 2)
-            mBinding.switchCameraBtn.setVisibility(View.GONE);
-        else
-            mBinding.switchCameraBtn.setVisibility(View.VISIBLE);
+        // Camera switching is only available when at least two supported
+        // RAW cameras have been enumerated. Keep the control visibly disabled
+        // instead of presenting a button that cannot perform an action.
+        mBinding.switchCameraBtn.setVisibility(View.VISIBLE);
+        mBinding.switchCameraBtn.setEnabled(mCameraInfos.size() > 1);
 
         int numEvSteps = mSelectedCamera.exposureCompRangeMax - mSelectedCamera.exposureCompRangeMin;
         mBinding.exposureSeekBar.setMax(numEvSteps);
@@ -1329,6 +1330,14 @@ public class CameraActivity extends AppCompatActivity implements
         Log.i(TAG, "Camera has disconnected");
     }
 
+    private void showUnsupportedCameraToast() {
+        if (mUnsupportedCameraNoticeShown || isFinishing())
+            return;
+
+        mUnsupportedCameraNoticeShown = true;
+        Toast.makeText(this, "HP tidak support kamera RAW MotionCam", Toast.LENGTH_LONG).show();
+    }
+
     private void displayUnsupportedCameraError() {
 //        // Add camera id to ignore list
 //        SharedPreferences sharedPrefs = getSharedPreferences(SettingsViewModel.CAMERA_SHARED_PREFS, Context.MODE_PRIVATE);
@@ -1344,13 +1353,9 @@ public class CameraActivity extends AppCompatActivity implements
 //                .putStringSet(SettingsViewModel.PREFS_KEY_IGNORE_CAMERA_IDS, updatedIgnoreCameraIds)
 //                .apply();
 
-        AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(this, R.style.BasicDialog)
-                .setCancelable(false)
-                .setTitle(R.string.error)
-                .setMessage(R.string.camera_error)
-                .setPositiveButton(R.string.ok, (dialog, which) -> finish());
-
-        dialogBuilder.show();
+        mBinding.captureBtn.setEnabled(false);
+        mBinding.switchCameraBtn.setEnabled(false);
+        showUnsupportedCameraToast();
     }
 
     @Override
@@ -1367,7 +1372,7 @@ public class CameraActivity extends AppCompatActivity implements
         if(cameraState == NativeCameraSessionBridge.CameraState.ACTIVE) {
             runOnUiThread(() ->
             {
-                mBinding.switchCameraBtn.setEnabled(true);
+                mBinding.switchCameraBtn.setEnabled(mCameraInfos != null && mCameraInfos.size() > 1);
                 updatePreviewSettings();
             });
         }
