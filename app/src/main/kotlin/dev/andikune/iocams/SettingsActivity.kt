@@ -33,7 +33,12 @@ class SettingsActivity : AppCompatActivity() {
         window.navigationBarColor = Color.rgb(8, 15, 21)
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(8, 15, 21)); clipToPadding = false }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(8, 15, 21))
+            clipToPadding = false
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(36))
@@ -53,7 +58,10 @@ class SettingsActivity : AppCompatActivity() {
             minWidth = dp(48)
             minHeight = dp(48)
             gravity = Gravity.CENTER
-            setOnClickListener { finish() }
+            setOnClickListener {
+                finish()
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            }
         })
         top.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
