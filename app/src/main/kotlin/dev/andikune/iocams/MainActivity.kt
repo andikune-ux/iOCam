@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var timerQuickButton: TextView
     private lateinit var resolutionQuickButton: TextView
     private lateinit var gridQuickButton: TextView
+    private lateinit var nightModeButton: TextView
     private var lastConfiguredResolution: String? = null
     private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
     private val timerHandler = Handler()
@@ -72,6 +73,8 @@ class MainActivity : AppCompatActivity() {
     private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
     private var flashAvailable = false
     private var torchEnabled = false
+    private var nightSceneSupported = false
+    private var nightModeEnabled = false
     private var openingCamera = false
     private var capturing = false
     private var previewWidth = 1280
@@ -107,6 +110,7 @@ class MainActivity : AppCompatActivity() {
         timerQuickButton = findViewById(R.id.timerQuickBtn)
         resolutionQuickButton = findViewById(R.id.resolutionQuickBtn)
         gridQuickButton = findViewById(R.id.gridQuickBtn)
+        nightModeButton = findViewById(R.id.nightModeBtn)
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
@@ -116,6 +120,7 @@ class MainActivity : AppCompatActivity() {
         captureButton.setOnClickListener { capturePhoto() }
         switchCameraButton.setOnClickListener { switchCamera() }
         flashButton.setOnClickListener { toggleTorch() }
+        nightModeButton.setOnClickListener { toggleNightMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
         gridQuickButton.setOnClickListener {
@@ -133,7 +138,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.rawEnableBtn).visibility = View.GONE
         findViewById<View>(R.id.hdrEnableBtn).visibility = View.GONE
         findViewById<View>(R.id.settingsBtn).visibility = View.VISIBLE
-        findViewById<View>(R.id.nightModeBtn).visibility = View.GONE
+        findViewById<View>(R.id.nightModeBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.burstModeBtn).visibility = View.GONE
         findViewById<TextView>(R.id.zslModeBtn).text = getString(R.string.photo_mode)
         findViewById<View>(R.id.preview).visibility = View.GONE
@@ -294,6 +299,10 @@ class MainActivity : AppCompatActivity() {
             selectedCameraId = cameraId
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
             flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            nightSceneSupported = characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
+                ?.contains(CaptureRequest.CONTROL_SCENE_MODE_NIGHT) == true
+            nightModeButton.isEnabled = nightSceneSupported
+            nightModeButton.alpha = if (nightSceneSupported) 1f else 0.45f
             flashButton.visibility = if (flashAvailable) View.VISIBLE else View.GONE
             chooseOutputSizes(characteristics)
             openingCamera = true
@@ -394,7 +403,7 @@ class MainActivity : AppCompatActivity() {
             previewSurface = surface
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(surface)
-                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                applySceneMode(this)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
@@ -431,10 +440,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applySceneMode(builder: CaptureRequest.Builder) {
+        if (nightModeEnabled && nightSceneSupported) {
+            builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
+            builder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_NIGHT)
+        } else {
+            builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+            builder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
+        }
+    }
+
+    private fun toggleNightMode() {
+        if (!nightSceneSupported) {
+            Toast.makeText(this, "Mode malam tidak didukung oleh kamera ini.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        nightModeEnabled = !nightModeEnabled
+        val request = previewBuilder ?: return
+        val session = captureSession ?: return
+        try {
+            applySceneMode(request)
+            session.setRepeatingRequest(request.build(), null, backgroundHandler)
+            refreshQuickControls()
+            Toast.makeText(
+                this,
+                if (nightModeEnabled) "Mode malam sensor aktif" else "Mode malam dimatikan",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (error: CameraAccessException) {
+            nightModeEnabled = false
+            refreshQuickControls()
+            Toast.makeText(this, "Mode malam gagal diaktifkan.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun toggleTorch() {
         if (!flashAvailable) return
         torchEnabled = !torchEnabled
         flashButton.text = if (torchEnabled) "FLASH ON" else "FLASH OFF"
+        nightModeButton.text = if (nightModeEnabled) "NIGHT ON" else "NIGHT"
+        nightModeButton.setTextColor(if (nightModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         refreshQuickControls()
         val session = captureSession ?: return
         val request = previewBuilder ?: return
@@ -478,7 +523,7 @@ class MainActivity : AppCompatActivity() {
             captureButton.isEnabled = false
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(readerSurface)
-                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                applySceneMode(this)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
                 set(CaptureRequest.JPEG_QUALITY, settings.getInt(CameraSettings.JPEG_QUALITY, 95).coerceIn(50, 100).toByte())
