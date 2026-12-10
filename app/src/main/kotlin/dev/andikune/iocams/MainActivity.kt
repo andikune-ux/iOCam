@@ -430,7 +430,8 @@ class MainActivity : AppCompatActivity() {
             configureTransform(previewView.width, previewView.height)
             val surface = Surface(texture)
             previewSurface = surface
-            val liveSurface = livePhotoRecorder?.inputSurface
+            val liveRecorder = livePhotoRecorder
+            val liveSurface = liveRecorder?.inputSurface
             val outputs = mutableListOf(surface, readerSurface)
             if (liveSurface != null) outputs.add(liveSurface)
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
@@ -445,7 +446,7 @@ class MainActivity : AppCompatActivity() {
                 outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
-                        if (cameraDevice !== camera) {
+                        if (cameraDevice !== camera || liveRecorder !== livePhotoRecorder) {
                             session.close()
                             return
                         }
@@ -461,6 +462,7 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
                         session.close()
+                        if (liveRecorder !== livePhotoRecorder) return
                         if (livePhotoRecorder != null) {
                             livePhotoRecorder?.abort()
                             livePhotoRecorder = null
