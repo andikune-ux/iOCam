@@ -645,8 +645,6 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Live Photo dihentikan: " + error.message, Toast.LENGTH_LONG).show()
                     }
                 }
-                livePhotoPending = false
-                captureButton.isEnabled = true
             } },
             onError = { message -> runOnUiThread {
                 clearPendingLivePhotoAssets()
@@ -788,7 +786,20 @@ class MainActivity : AppCompatActivity() {
                     failure: android.hardware.camera2.CaptureFailure
                 ) {
                     burstCaptureInProgress = false
-                    livePhotoPending = false
+                    if (livePhotoPending) {
+                        livePhotoRecorder?.abort()
+                        livePhotoRecorder = null
+                        livePhotoEnabled = false
+                        livePhotoPending = false
+                        clearPendingLivePhotoAssets()
+                        runOnUiThread {
+                            captureSession?.close()
+                            captureSession = null
+                            livePhotoButton.text = "LIVE PHOTO OFF"
+                            livePhotoButton.setTextColor(getColor(R.color.white))
+                            createPreviewSession()
+                        }
+                    }
                     resetCaptureButton()
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Pengambilan foto gagal.", Toast.LENGTH_LONG).show()
