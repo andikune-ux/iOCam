@@ -70,7 +70,7 @@ class SettingsActivity : AppCompatActivity() {
             })
         })
         list.addView(top)
-        activeContainer?.addView(TextView(this).apply {
+        list.addView(TextView(this).apply {
             text = "iOCam  /  CAMERA"
             textSize = 10f
             letterSpacing = 0.18f
@@ -239,11 +239,11 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = prefs.getBoolean(key, default)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
         })
-        list.addView(row)
+        activeContainer?.addView(row)
     }
 
     private fun info(value: String) {
-        list.addView(TextView(this).apply {
+        activeContainer?.addView(TextView(this).apply {
             text = value
             textSize = 13f
             setTextColor(Color.rgb(180, 196, 205))
