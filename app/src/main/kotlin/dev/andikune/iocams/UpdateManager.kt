@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import android.view.ContextThemeWrapper
@@ -124,11 +123,10 @@ object UpdateManager {
     private fun downloadAndInstall(context: Context, url: String) {
         Toast.makeText(context, "Mengunduh pembaruan…", Toast.LENGTH_LONG).show()
         executor.execute {
-            val folder = IocamStorage.updateDirectory()
+            val folder = IocamStorage.updateDirectory(context)
             val apk = File(folder, APK_ASSET)
             val partFile = File(folder, "$APK_ASSET.part")
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
                     throw IllegalStateException("Aktifkan izin Akses semua file untuk menyimpan APK di Penyimpanan Internal/iOCam/Pembaruan Aplikasi.")
                 }
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Folder update tidak dapat dibuat.")
