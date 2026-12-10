@@ -25,16 +25,18 @@ object CameraSettings {
 class SettingsActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences(CameraSettings.PREFS, MODE_PRIVATE) }
     private lateinit var list: LinearLayout
+    private var activeContainer: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(8, 15, 21)
         window.navigationBarColor = Color.rgb(8, 15, 21)
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(8, 15, 21)); clipToPadding = false }
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(32))
+            setPadding(dp(20), dp(24), dp(20), dp(36))
         }
         scroll.addView(list)
         setContentView(scroll)
@@ -47,24 +49,34 @@ class SettingsActivity : AppCompatActivity() {
             text = "‹"
             textSize = 34f
             setTextColor(Color.WHITE)
-            setPadding(0, 0, dp(16), 0)
+            setPadding(0, 0, dp(18), 0)
+            minWidth = dp(48)
+            minHeight = dp(48)
+            gravity = Gravity.CENTER
             setOnClickListener { finish() }
         })
         top.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@SettingsActivity).apply {
                 text = "Pengaturan"
-                textSize = 25f
+                textSize = 28f
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             })
             addView(TextView(this@SettingsActivity).apply {
-                text = "Atur pengalaman mengambil foto"
+                text = "Kamera sederhana. Kontrol yang tepat."
                 textSize = 13f
                 setTextColor(Color.rgb(169, 187, 197))
             })
         })
         list.addView(top)
+        activeContainer?.addView(TextView(this).apply {
+            text = "iOCam  /  CAMERA"
+            textSize = 10f
+            letterSpacing = 0.18f
+            setTextColor(Color.rgb(93, 226, 208))
+            setPadding(dp(2), dp(18), 0, dp(2))
+        })
         section("FOTO")
         card {
             choice("Resolusi foto", resolutionLabel(), arrayOf("Maksimal tersedia", "12 MP", "8 MP", "5 MP")) { i ->
@@ -134,10 +146,10 @@ class SettingsActivity : AppCompatActivity() {
     private fun section(value: String) {
         list.addView(TextView(this).apply {
             text = value
-            textSize = 11f
-            letterSpacing = 0.14f
+            textSize = 10f
+            letterSpacing = 0.18f
             setTextColor(Color.rgb(93, 226, 208))
-            setPadding(dp(3), dp(24), 0, dp(10))
+            setPadding(dp(3), dp(26), 0, dp(12))
         })
     }
 
@@ -146,20 +158,27 @@ class SettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(4))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(20, 35, 46))
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(43, 63, 75))
+                setColor(Color.rgb(18, 31, 42))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.rgb(48, 72, 85))
             }
         }
-        list.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+        list.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        val previous = activeContainer
+        activeContainer = panel
         panel.content()
+        activeContainer = previous
     }
 
     private fun choice(label: String, value: String, options: Array<String>, action: (Int) -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(15), 0, dp(15))
+            setPadding(0, dp(17), 0, dp(17))
+            minimumHeight = dp(56)
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(android.R.drawable.list_selector_background)
         }
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -173,7 +192,7 @@ class SettingsActivity : AppCompatActivity() {
         row.setOnClickListener {
             AlertDialog.Builder(this).setTitle(label).setItems(options) { _, which -> action(which) }.show()
         }
-        list.addView(row)
+        activeContainer?.addView(row)
     }
 
     private fun actionRow(label: String, subtitle: String, action: () -> Unit) {
@@ -204,7 +223,8 @@ class SettingsActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(14), 0, dp(14))
+            minimumHeight = dp(60)
         }
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -226,15 +246,15 @@ class SettingsActivity : AppCompatActivity() {
         list.addView(TextView(this).apply {
             text = value
             textSize = 13f
-            setTextColor(Color.rgb(169, 187, 197))
-            setPadding(0, dp(13), 0, dp(13))
+            setTextColor(Color.rgb(180, 196, 205))
+            setPadding(0, dp(15), 0, dp(15))
             setLineSpacing(dp(4).toFloat(), 1f)
         })
     }
 
     private fun divider() {
         list.addView(View(this).apply {
-            setBackgroundColor(Color.rgb(43, 63, 75))
+            setBackgroundColor(Color.rgb(42, 62, 74))
             layoutParams = LinearLayout.LayoutParams(-1, dp(1))
         })
     }
