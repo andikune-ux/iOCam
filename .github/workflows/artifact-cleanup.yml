@@ -1,8 +1,6 @@
 name: iOCam Artifact Cleanup
 
 on:
-  push:
-    branches: [main]
   workflow_run:
     workflows: ["iOCam Android Build"]
     types: [completed]
@@ -10,6 +8,10 @@ on:
     # Every 3 hours, starting 00:00 WIB (17:00 UTC on the previous day).
     - cron: "0 17,20,23,2,5,8,11,14 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: iocam-artifact-cleanup
+  cancel-in-progress: false
 
 permissions:
   actions: write
@@ -46,11 +48,19 @@ jobs:
             for (const artifact of artifacts) {
               if (keepIds.has(artifact.id)) continue;
               if (artifact.workflow_run && activeRunIds.has(artifact.workflow_run.id)) continue;
-              await github.rest.actions.deleteArtifact({
-                owner,
-                repo,
-                artifact_id: artifact.id
-              });
-              core.info(`Deleted ${artifact.name} (#${artifact.id}, ${artifact.size_in_bytes} bytes)`);
+              try {
+                await github.rest.actions.deleteArtifact({
+                  owner,
+                  repo,
+                  artifact_id: artifact.id
+                });
+                core.info(`Deleted ${artifact.name} (#${artifact.id}, ${artifact.size_in_bytes} bytes)`);
+              } catch (error) {
+                if (error.status === 404) {
+                  core.info(`Already deleted by another cleanup run: ${artifact.id}`);
+                  continue;
+                }
+                throw error;
+              }
             }
             core.notice(`Artifact cleanup complete. Kept newest 3 artifacts and protected ${protectedArtifacts.length} artifacts from active runs.`);
