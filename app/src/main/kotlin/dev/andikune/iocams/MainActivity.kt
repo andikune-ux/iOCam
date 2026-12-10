@@ -25,6 +25,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -32,6 +33,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -197,18 +199,45 @@ class MainActivity : AppCompatActivity() {
             PackageManager.PERMISSION_GRANTED
 
     private fun requestCameraPermission() {
-        val permissions = mutableListOf(Manifest.permission.CAMERA)
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-            permissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        }
-        val missing = permissions.filter {
+        val missing = mutableListOf(Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) missing.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        val permissions = missing.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) {
+        }.toTypedArray()
+        if (permissions.isEmpty()) {
             if (previewView.isAvailable) openCamera()
-        } else {
-            requestPermissions(missing.toTypedArray(), REQUEST_CAMERA)
+            return
         }
+        val askedBefore = settings.getBoolean(PERMISSION_REQUESTED, false)
+        if (permissions.any { shouldShowRequestPermissionRationale(it) }) {
+            AlertDialog.Builder(this)
+                .setTitle("Izin diperlukan")
+                .setMessage("iOCam memerlukan izin kamera untuk menampilkan preview dan mengambil foto. Pada Android lama, izin penyimpanan juga diperlukan untuk menyimpan foto ke DCIM.")
+                .setNegativeButton("Nanti", null)
+                .setPositiveButton("Lanjut") { _, _ -> requestMissingPermissions(permissions) }
+                .show()
+        } else if (askedBefore) {
+            showPermissionSettingsDialog()
+        } else {
+            requestMissingPermissions(permissions)
+        }
+    }
+
+    private fun requestMissingPermissions(permissions: Array<String>) {
+        settings.edit().putBoolean(PERMISSION_REQUESTED, true).apply()
+        requestPermissions(permissions, REQUEST_CAMERA)
+    }
+
+    private fun showPermissionSettingsDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Izin kamera diblokir")
+            .setMessage("Izin kamera ditolak secara permanen. Aktifkan izin Kamera pada Pengaturan Aplikasi agar iOCam dapat digunakan.")
+            .setNegativeButton("Tutup", null)
+            .setPositiveButton("Pengaturan") { _, _ ->
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                startActivity(intent)
+            }
+            .show()
     }
 
     override fun onRequestPermissionsResult(
@@ -218,10 +247,23 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_CAMERA) return
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        val results = permissions.indices.associate {
+            permissions[it] to (grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED)
+        }
+        val cameraGranted = results[Manifest.permission.CAMERA] == true
+        val storageDenied = results[Manifest.permission.WRITE_EXTERNAL_STORAGE] == false
+        if (cameraGranted) {
+            if (storageDenied) Toast.makeText(this, "Izin penyimpanan ditolak. Pada Android lama, penyimpanan foto ke DCIM mungkin gagal.", Toast.LENGTH_LONG).show()
             if (previewView.isAvailable) openCamera()
+        } else if (permissions.any { shouldShowRequestPermissionRationale(it) }) {
+            AlertDialog.Builder(this)
+                .setTitle("Izin kamera belum diberikan")
+                .setMessage("Tanpa izin kamera, iOCam tidak dapat digunakan.")
+                .setNegativeButton("Tutup", null)
+                .setPositiveButton("Coba lagi") { _, _ -> requestCameraPermission() }
+                .show()
         } else {
-            Toast.makeText(this, "Izin kamera diperlukan untuk menggunakan iOCam.", Toast.LENGTH_LONG).show()
+            showPermissionSettingsDialog()
         }
     }
 
@@ -650,6 +692,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_CAMERA = 100
+        private const val PERMISSION_REQUESTED = "camera_permission_requested"
         private const val MAX_JPEG_PIXELS = 16_000_000L
     }
 }
