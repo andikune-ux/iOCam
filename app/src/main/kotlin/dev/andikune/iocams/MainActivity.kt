@@ -365,6 +365,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun capturePhoto() {
+        val seconds = settings.getString(CameraSettings.TIMER, "0")?.toLongOrNull() ?: 0L
+        if (seconds > 0L && !capturing) {
+            capturing = true
+            captureButton.isEnabled = false
+            Toast.makeText(this, "Foto dalam " + seconds + " detik", Toast.LENGTH_SHORT).show()
+            timerHandler.postDelayed({
+                capturing = false
+                captureButton.isEnabled = true
+                capturePhotoNow()
+            }, seconds * 1000L)
+            return
+        }
+        capturePhotoNow()
+    }
+
+    private fun capturePhotoNow() {
         val camera = cameraDevice ?: run {
             Toast.makeText(this, "Kamera belum siap.", Toast.LENGTH_SHORT).show()
             return
@@ -380,6 +396,7 @@ class MainActivity : AppCompatActivity() {
                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
+                set(CaptureRequest.JPEG_QUALITY, settings.getInt(CameraSettings.JPEG_QUALITY, 95).coerceIn(50, 100).toByte())
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
             session.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
