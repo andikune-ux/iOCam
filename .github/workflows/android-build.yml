@@ -59,10 +59,25 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams'"
           sha256sum "$APK"
 
-      - name: Upload installable APK
+      - name: Build signed release candidate
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify release APK identity and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams' versionCode='2026121003' versionName='0.2.1'"
+          sha256sum "$APK"
+
+      - name: Upload installable APKs
         uses: actions/upload-artifact@v4
         with:
-          name: iOCam-installable
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: iOCam-build-candidates
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
