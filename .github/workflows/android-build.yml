@@ -34,7 +34,7 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
-          printf 'y\\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
+          printf 'y\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
           "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt" >/dev/null
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           test -s signing/iocam-release.keystore.base64
           base64 --decode signing/iocam-release.keystore.base64 > "$RUNNER_TEMP/iocam-signing.keystore"
-          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \\
+          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \
             -storepass android -alias androiddebugkey
           rm -f "$RUNNER_TEMP/iocam-signing.keystore"
 
