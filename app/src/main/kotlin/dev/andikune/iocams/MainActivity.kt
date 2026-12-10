@@ -154,7 +154,8 @@ class MainActivity : AppCompatActivity() {
         if (lastConfiguredResolution != null && lastConfiguredResolution != selectedResolution) {
             closeCamera()
         }
-        if (hasIocamStorageAccess()) IocamStorage.ensureDirectories()\n        if (::previewView.isInitialized && previewView.isAvailable && hasCameraPermission()) {
+        if (hasIocamStorageAccess()) IocamStorage.ensureDirectories()
+        if (::previewView.isInitialized && previewView.isAvailable && hasCameraPermission()) {
             openCamera()
         }
     }
