@@ -127,8 +127,6 @@ object UpdateManager {
             val apk = File(folder, APK_ASSET)
             val partFile = File(folder, "$APK_ASSET.part")
             try {
-                    throw IllegalStateException("Aktifkan izin Akses semua file untuk menyimpan APK di Penyimpanan Internal/iOCam/Pembaruan Aplikasi.")
-                }
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Folder update tidak dapat dibuat.")
                 val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
