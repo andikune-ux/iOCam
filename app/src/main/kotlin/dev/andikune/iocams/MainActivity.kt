@@ -636,12 +636,10 @@ class MainActivity : AppCompatActivity() {
                         createPreviewSession()
                     } catch (error: Exception) {
                         livePhotoEnabled = false
-                        livePhotoPending = false
                         livePhotoRecorder?.abort()
                         livePhotoRecorder = null
                         livePhotoButton.text = "LIVE PHOTO OFF"
                         livePhotoButton.setTextColor(getColor(R.color.white))
-                        captureButton.isEnabled = true
                         Toast.makeText(this, "Live Photo dihentikan: " + error.message, Toast.LENGTH_LONG).show()
                     }
                 }
