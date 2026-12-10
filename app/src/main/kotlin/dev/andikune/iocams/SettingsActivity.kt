@@ -216,7 +216,7 @@ class SettingsActivity : AppCompatActivity() {
         row.addView(TextView(this).apply {
             text = "PERIKSA  ›"; textSize = 12f; setTextColor(Color.rgb(138, 243, 228))
         })
-        list.addView(row)
+        activeContainer?.addView(row)
     }
 
     private fun toggle(label: String, subtitle: String, key: String, default: Boolean) {
@@ -253,7 +253,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun divider() {
-        list.addView(View(this).apply {
+        activeContainer?.addView(View(this).apply {
             setBackgroundColor(Color.rgb(42, 62, 74))
             layoutParams = LinearLayout.LayoutParams(-1, dp(1))
         })
