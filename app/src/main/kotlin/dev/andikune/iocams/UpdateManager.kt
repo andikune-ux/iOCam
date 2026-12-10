@@ -54,6 +54,9 @@ object UpdateManager {
                     throw IllegalStateException("Belum ada release stabil yang tersedia.")
                 }
                 val tag = release.optString("tag_name").removePrefix("v")
+                if (!Regex("^\\d+\\.\\d+\\.\\d+$").matches(tag)) {
+                    throw IllegalStateException("Tag versi release tidak valid.")
+                }
                 val assetList = release.optJSONArray("assets") ?: throw IllegalStateException("APK release tidak ditemukan.")
                 var downloadUrl: String? = null
                 for (i in 0 until assetList.length()) {
@@ -63,28 +66,18 @@ object UpdateManager {
                         break
                     }
                 }
-                if (downloadUrl.isNullOrBlank()) throw IllegalStateException("File APK belum tersedia pada GitHub Release.")
+                val apkUrl = downloadUrl?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("File APK belum tersedia pada GitHub Release.")
 
-                val current = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-                val currentCode = if (Build.VERSION.SDK_INT >= 28) current.longVersionCode else current.versionCode.toLong()
-                val remoteCode = release.optLong("target_commitish_version_code", -1L)
-                val releaseBody = release.optString("body")
-                val versionCodeFromBody = Regex("(?im)^VersionCode:\\s*(\\d+)\\s*$").find(releaseBody)?.groupValues?.get(1)?.toLongOrNull()
-                val latestCode = versionCodeFromBody ?: remoteCode
-                if (latestCode <= 0L) {
-                    // Fall back to the release tag when older release metadata has no version code.
-                    val latest = tag.split(".").mapNotNull { it.toIntOrNull() }
-                    val installed = current.versionName.orEmpty().removePrefix("v").split(".").mapNotNull { it.toIntOrNull() }
-                    val newer = compareVersions(latest, installed) > 0
-                    mainHandler.post {
-                        if (newer) showUpdateDialog(context, tag, downloadUrl)
-                        else Toast.makeText(context, "iOCam sudah menggunakan versi terbaru.", Toast.LENGTH_LONG).show()
-                    }
-                } else {
-                    mainHandler.post {
-                        if (latestCode > currentCode) showUpdateDialog(context, tag, downloadUrl)
-                        else Toast.makeText(context, "iOCam sudah menggunakan versi terbaru.", Toast.LENGTH_LONG).show()
-                    }
+                val installed = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+                val latestParts = tag.split(".").map { it.toInt() }
+                val installedParts = installed.versionName.orEmpty().removePrefix("v")
+                    .split(".").map { it.toIntOrNull() ?: 0 }
+                val newer = compareVersions(latestParts, installedParts) > 0
+                mainHandler.post {
+                    if (!isActivityUsable(context)) return@post
+                    if (newer) showUpdateDialog(context, tag, apkUrl)
+                    else Toast.makeText(context, "iOCam sudah menggunakan versi terbaru.", Toast.LENGTH_LONG).show()
                 }
             } catch (error: Exception) {
                 mainHandler.post {
@@ -97,6 +90,9 @@ object UpdateManager {
             }
         }
     }
+
+    private fun isActivityUsable(context: Context): Boolean =
+        context !is android.app.Activity || (!context.isFinishing && !context.isDestroyed)
 
     private fun compareVersions(a: List<Int>, b: List<Int>): Int {
         for (i in 0 until maxOf(a.size, b.size)) {
@@ -118,42 +114,48 @@ object UpdateManager {
             .setMessage("iOCam versi $version tersedia. Unduh APK resmi dari GitHub Releases?")
             .setNeutralButton("Skip") { _, _ -> prefs.edit().putString(SKIPPED_VERSION, version).apply() }
             .setNegativeButton("Nanti", null)
-            .setPositiveButton("Update") { _, _ -> downloadAndInstall(context, url, version) }
+            .setPositiveButton("Update") { _, _ -> downloadAndInstall(context, url) }
             .show()
     }
 
-    private fun downloadAndInstall(context: Context, url: String, version: String) {
+    private fun downloadAndInstall(context: Context, url: String) {
         Toast.makeText(context, "Mengunduh pembaruan…", Toast.LENGTH_LONG).show()
         executor.execute {
-            var partial: File? = null
+            val folder = File(context.filesDir, "Pembaruan Aplikasi")
+            val apk = File(folder, APK_ASSET)
+            val partFile = File(folder, "$APK_ASSET.part")
             try {
-                val folder = File(context.filesDir, "Pembaruan Aplikasi")
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Folder update tidak dapat dibuat.")
-                val apk = File(folder, APK_ASSET)
-                partial = File(folder, "$APK_ASSET.part")
                 val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
                     readTimeout = 30_000
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "iOCam-Android")
                 }
-                if (connection.responseCode !in 200..299) throw IllegalStateException("Server mengembalikan HTTP ${connection.responseCode}.")
-                val length = connection.contentLengthLong
-                if (length > 250L * 1024L * 1024L) throw IllegalStateException("Ukuran APK tidak wajar.")
-                connection.inputStream.use { input ->
-                    partial.outputStream().buffered().use { output -> input.copyTo(output) }
+                try {
+                    val status = connection.responseCode
+                    if (status !in 200..299) throw IllegalStateException("Unduhan gagal: HTTP $status.")
+                    val length = connection.contentLengthLong
+                    if (length > 250L * 1024L * 1024L) throw IllegalStateException("Ukuran APK tidak wajar.")
+                    connection.inputStream.use { input ->
+                        partFile.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                    if (!partFile.isFile || partFile.length() < 1L || (length > 0 && partFile.length() != length)) {
+                        throw IllegalStateException("Unduhan APK tidak lengkap.")
+                    }
+                } finally {
+                    connection.disconnect()
                 }
-                connection.disconnect()
-                if (!partial.isFile || partial.length() < 1L || (length > 0 && partial.length() != length)) {
-                    throw IllegalStateException("Unduhan APK tidak lengkap.")
-                }
-                verifyApk(context, partial)
-                if (apk.exists()) apk.delete()
-                if (!partial.renameTo(apk)) throw IllegalStateException("APK tidak dapat disimpan.")
-                mainHandler.post { install(context, apk) }
-            } catch (error: Exception) {
-                partial?.delete()
+                verifyApk(context, partFile)
+                if (apk.exists() && !apk.delete()) throw IllegalStateException("APK lama tidak dapat diganti.")
+                if (!partFile.renameTo(apk)) throw IllegalStateException("APK tidak dapat disimpan.")
                 mainHandler.post {
+                    if (isActivityUsable(context)) install(context, apk)
+                }
+            } catch (error: Exception) {
+                partFile.delete()
+                mainHandler.post {
+                    if (!isActivityUsable(context)) return@post
                     AlertDialog.Builder(context)
                         .setTitle("Update gagal")
                         .setMessage(error.message ?: "APK gagal diunduh atau diverifikasi.")
