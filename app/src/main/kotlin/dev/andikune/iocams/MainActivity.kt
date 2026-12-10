@@ -838,6 +838,132 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun acceptLivePhotoJpeg(bytes: ByteArray) {
+        synchronized(livePhotoAssetLock) {
+            pendingLivePhotoJpeg = bytes
+        }
+        completeLivePhotoIfReady()
+    }
+
+    private fun acceptLivePhotoClip(file: File, presentationTimestampUs: Long) {
+        synchronized(livePhotoAssetLock) {
+            pendingLivePhotoClip = file
+            pendingLivePhotoPresentationUs = presentationTimestampUs
+        }
+        completeLivePhotoIfReady()
+    }
+
+    private fun completeLivePhotoIfReady() {
+        val assets = synchronized(livePhotoAssetLock) {
+            val jpeg = pendingLivePhotoJpeg
+            val clip = pendingLivePhotoClip
+            val presentationUs = pendingLivePhotoPresentationUs
+            if (jpeg == null || clip == null || presentationUs == null) {
+                null
+            } else {
+                pendingLivePhotoJpeg = null
+                pendingLivePhotoClip = null
+                pendingLivePhotoPresentationUs = null
+                Triple(jpeg, clip, presentationUs)
+            }
+        } ?: return
+
+        val output = File(cacheDir, "iocam_motion_" + System.currentTimeMillis() + "_MP.jpg")
+        Thread({
+            try {
+                MotionPhotoMuxer.write(assets.first, assets.second, output, assets.third)
+                assets.second.delete()
+                saveMotionPhotoFile(output)
+            } catch (error: Exception) {
+                output.delete()
+                assets.second.delete()
+                runOnUiThread {
+                    livePhotoPending = false
+                    captureButton.isEnabled = true
+                    Toast.makeText(
+                        this,
+                        "Gagal membuat Motion Photo: ${error.message ?: "error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }, "iOCam-MotionPhotoMux").start()
+    }
+
+    private fun saveMotionPhotoFile(file: File) {
+        Thread({
+            var uri: Uri? = null
+            try {
+                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                val folder = settings.getString(CameraSettings.FOLDER, "iOCam") ?: "iOCam"
+                val name = "iOCam_${timestamp}_MP.jpg"
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
+                    put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/" + folder)
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    } else {
+                        val directory = File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                            folder
+                        )
+                        if (!directory.exists() && !directory.mkdirs()) {
+                            throw IllegalStateException("Folder DCIM/iOCam tidak dapat dibuat.")
+                        }
+                        put(MediaStore.Images.Media.DATA, File(directory, name).absolutePath)
+                    }
+                }
+                val savedUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Tidak dapat membuat file Motion Photo.")
+                uri = savedUri
+                contentResolver.openOutputStream(savedUri)?.use { output ->
+                    FileInputStream(file).use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Tidak dapat menulis Motion Photo.")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    contentResolver.update(
+                        savedUri,
+                        ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                        null,
+                        null
+                    )
+                }
+                runOnUiThread {
+                    lastPhotoUri = savedUri
+                    capturePreview.setImageURI(savedUri)
+                    capturePreview.visibility = View.VISIBLE
+                    Toast.makeText(this, "Motion Photo tersimpan di DCIM/$folder.", Toast.LENGTH_LONG).show()
+                    livePhotoPending = false
+                    captureButton.isEnabled = true
+                }
+            } catch (error: Exception) {
+                uri?.let { contentResolver.delete(it, null, null) }
+                runOnUiThread {
+                    livePhotoPending = false
+                    captureButton.isEnabled = true
+                    Toast.makeText(
+                        this,
+                        "Gagal menyimpan Motion Photo: ${error.message ?: "error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                file.delete()
+            }
+        }, "iOCam-MotionPhotoSave").start()
+    }
+
+    private fun clearPendingLivePhotoAssets() {
+        synchronized(livePhotoAssetLock) {
+            pendingLivePhotoJpeg = null
+            pendingLivePhotoClip?.delete()
+            pendingLivePhotoClip = null
+            pendingLivePhotoPresentationUs = null
+        }
+    }
+
     private fun savePhoto(bytes: ByteArray) {
         var uri: Uri? = null
         try {
