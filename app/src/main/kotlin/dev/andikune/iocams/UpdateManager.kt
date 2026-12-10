@@ -81,6 +81,7 @@ object UpdateManager {
                 }
             } catch (error: Exception) {
                 mainHandler.post {
+                    if (!isActivityUsable(context)) return@post
                     AlertDialog.Builder(context)
                         .setTitle("Pemeriksaan update gagal")
                         .setMessage(error.message ?: "Tidak dapat menghubungi GitHub. Periksa koneksi internet.")
@@ -138,7 +139,19 @@ object UpdateManager {
                     val length = connection.contentLengthLong
                     if (length > 250L * 1024L * 1024L) throw IllegalStateException("Ukuran APK tidak wajar.")
                     connection.inputStream.use { input ->
-                        partFile.outputStream().buffered().use { output -> input.copyTo(output) }
+                        partFile.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(32 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > 250L * 1024L * 1024L) {
+                                    throw IllegalStateException("Unduhan melebihi batas ukuran APK.")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
                     }
                     if (!partFile.isFile || partFile.length() < 1L || (length > 0 && partFile.length() != length)) {
                         throw IllegalStateException("Unduhan APK tidak lengkap.")
@@ -183,11 +196,11 @@ object UpdateManager {
         if (newCode <= oldCode) throw IllegalStateException("Versi APK bukan pembaruan yang lebih baru.")
     }
 
+    @Suppress("DEPRECATION")
     private fun signatures(info: PackageInfo): Set<String> {
         val values = if (Build.VERSION.SDK_INT >= 28) {
             info.signingInfo?.apkContentsSigners
         } else {
-            @Suppress("DEPRECATION")
             info.signatures
         }
         return values?.map { android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP) }?.toSet() ?: emptySet()
