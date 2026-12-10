@@ -587,8 +587,8 @@ class MainActivity : AppCompatActivity() {
                 onComplete = { clip -> runOnUiThread { saveVideo(clip) } },
                 onError = { message -> runOnUiThread { Toast.makeText(this, "Live Photo gagal: $message", Toast.LENGTH_LONG).show() } }
             )
-            recorder.start()
             livePhotoRecorder = recorder
+            recorder.start()
             livePhotoEnabled = true
             livePhotoButton.text = "LIVE PHOTO ON"
             livePhotoButton.setTextColor(getColor(R.color.accentText))
