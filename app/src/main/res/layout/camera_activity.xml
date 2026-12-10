@@ -225,6 +225,10 @@
             android:id="@+id/captureSection"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_capture_panel"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -244,7 +248,10 @@
                     android:layout_height="50dp"
                     android:layout_gravity="start|center_vertical"
                     android:layout_marginStart="20dp"
-                    android:background="@drawable/outline_autorenew_24" />
+                    android:background="@drawable/bg_round_button"
+                    android:padding="13dp"
+                    android:src="@drawable/outline_autorenew_24"
+                    android:contentDescription="Ganti kamera" />
 
                 <ImageView
                     android:id="@+id/captureBtn"
@@ -267,8 +274,10 @@
                     android:layout_height="50dp"
                     android:layout_gravity="end|center_vertical"
                     android:layout_marginEnd="20dp"
-                    android:background="@drawable/preview_image_border"
-                    android:scaleType="centerCrop" />
+                    android:background="@drawable/bg_round_button"
+                    android:padding="2dp"
+                    android:scaleType="centerCrop"
+                    android:contentDescription="Lihat foto terakhir" />
 
             </FrameLayout>
 
