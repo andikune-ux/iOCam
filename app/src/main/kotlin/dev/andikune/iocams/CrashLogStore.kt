@@ -7,7 +7,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast\nimport android.os.Build
+import android.widget.Toast
+import android.os.Build
 import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.io.PrintWriter
