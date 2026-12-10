@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var resolutionQuickButton: TextView
     private lateinit var gridQuickButton: TextView
     private lateinit var nightModeButton: TextView
+    private lateinit var burstModeButton: TextView
     private var lastConfiguredResolution: String? = null
     private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
     private val timerHandler = Handler()
@@ -75,6 +76,8 @@ class MainActivity : AppCompatActivity() {
     private var torchEnabled = false
     private var nightSceneSupported = false
     private var nightModeEnabled = false
+    private var burstModeEnabled = false
+    private var burstCaptureInProgress = false
     private var openingCamera = false
     private var capturing = false
     private var previewWidth = 1280
@@ -111,6 +114,7 @@ class MainActivity : AppCompatActivity() {
         resolutionQuickButton = findViewById(R.id.resolutionQuickBtn)
         gridQuickButton = findViewById(R.id.gridQuickBtn)
         nightModeButton = findViewById(R.id.nightModeBtn)
+        burstModeButton = findViewById(R.id.burstModeBtn)
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
@@ -121,6 +125,7 @@ class MainActivity : AppCompatActivity() {
         switchCameraButton.setOnClickListener { switchCamera() }
         flashButton.setOnClickListener { toggleTorch() }
         nightModeButton.setOnClickListener { toggleNightMode() }
+        burstModeButton.setOnClickListener { toggleBurstMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
         gridQuickButton.setOnClickListener {
@@ -139,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.hdrEnableBtn).visibility = View.GONE
         findViewById<View>(R.id.settingsBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.nightModeBtn).visibility = View.VISIBLE
-        findViewById<View>(R.id.burstModeBtn).visibility = View.GONE
+        findViewById<View>(R.id.burstModeBtn).visibility = View.VISIBLE
         findViewById<TextView>(R.id.zslModeBtn).text = getString(R.string.photo_mode)
         findViewById<View>(R.id.preview).visibility = View.GONE
         findViewById<View>(R.id.preview_frame).visibility = View.VISIBLE
@@ -377,9 +382,9 @@ class MainActivity : AppCompatActivity() {
             ?: jpegSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
         val output = jpeg ?: return
         imageReader?.close()
-        imageReader = ImageReader.newInstance(output.width, output.height, ImageFormat.JPEG, 2).also { reader ->
+        imageReader = ImageReader.newInstance(output.width, output.height, ImageFormat.JPEG, 8).also { reader ->
             reader.setOnImageAvailableListener({ source ->
-                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                val image = source.acquireNextImage() ?: return@setOnImageAvailableListener
                 try {
                     val buffer = image.planes[0].buffer
                     val bytes = ByteArray(buffer.remaining())
@@ -474,11 +479,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleBurstMode() {
+        burstModeEnabled = !burstModeEnabled
+        refreshQuickControls()
+        Toast.makeText(
+            this,
+            if (burstModeEnabled) "Burst aktif: 5 foto berurutan" else "Burst dimatikan",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     private fun toggleTorch() {
         if (!flashAvailable) return
         torchEnabled = !torchEnabled
         flashButton.text = if (torchEnabled) "FLASH ON" else "FLASH OFF"
         nightModeButton.text = if (nightModeEnabled) "NIGHT ON" else "NIGHT"
+        burstModeButton.text = if (burstModeEnabled) "BURST ON" else "BURST"
+        burstModeButton.setTextColor(if (burstModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         nightModeButton.setTextColor(if (nightModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         refreshQuickControls()
         val session = captureSession ?: return
@@ -529,7 +546,7 @@ class MainActivity : AppCompatActivity() {
                 set(CaptureRequest.JPEG_QUALITY, settings.getInt(CameraSettings.JPEG_QUALITY, 95).coerceIn(50, 100).toByte())
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
-            session.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
+            val captureCallback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(
                     session: CameraCaptureSession,
                     request: CaptureRequest,
@@ -545,12 +562,32 @@ class MainActivity : AppCompatActivity() {
                     request: CaptureRequest,
                     failure: android.hardware.camera2.CaptureFailure
                 ) {
+                    burstCaptureInProgress = false
                     resetCaptureButton()
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Pengambilan foto gagal.", Toast.LENGTH_LONG).show()
                     }
                 }
-            }, backgroundHandler)
+
+                override fun onCaptureSequenceCompleted(
+                    session: CameraCaptureSession,
+                    sequenceId: Int,
+                    frameNumber: Long
+                ) {
+                    burstCaptureInProgress = false
+                    resetCaptureButton()
+                    runOnUiThread {
+                        if (burstModeEnabled) Toast.makeText(this@MainActivity, "Burst selesai.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            if (burstModeEnabled) {
+                burstCaptureInProgress = true
+                val requests = List(5) { request.build() }
+                session.captureBurst(requests, captureCallback, backgroundHandler)
+            } else {
+                session.capture(request.build(), captureCallback, backgroundHandler)
+            }
         } catch (error: CameraAccessException) {
             resetCaptureButton()
             Toast.makeText(this, "Gagal mengambil foto: ${error.message}", Toast.LENGTH_LONG).show()
@@ -614,7 +651,7 @@ class MainActivity : AppCompatActivity() {
                 capturePreview.setImageURI(savedUri)
                 capturePreview.visibility = View.VISIBLE
                 Toast.makeText(this, "Foto tersimpan di DCIM/$folder.", Toast.LENGTH_SHORT).show()
-                resetCaptureButton()
+                if (!burstCaptureInProgress) resetCaptureButton()
             }
         } catch (error: Exception) {
             uri?.let { contentResolver.delete(it, null, null) }
