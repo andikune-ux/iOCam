@@ -1,6 +1,18 @@
+import java.util.Base64
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+}
+
+// The project intentionally uses one stable certificate for debug and release
+// builds. The source keystore is stored as Base64 text in this private-use repo
+// and decoded only into the local Gradle build directory; it is never packaged.
+def encodedSigningKey = rootProject.file("signing/iocam-release.keystore.base64")
+def signingKeyFile = file("$buildDir/signing/iocam-release.keystore")
+if (encodedSigningKey.isFile()) {
+    signingKeyFile.parentFile.mkdirs()
+    signingKeyFile.bytes = Base64.getMimeDecoder().decode(encodedSigningKey.getText("UTF-8"))
 }
 
 android {
@@ -11,8 +23,27 @@ android {
         applicationId 'dev.andikune.iocams'
         minSdk 24
         targetSdk 33
-        versionCode 2026121002
-        versionName '0.2.0-camera2'
+        versionCode 2026121003
+        versionName '0.2.1'
+    }
+
+    signingConfigs {
+        iocam {
+            storeFile signingKeyFile
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.iocam
+        }
+        release {
+            signingConfig signingConfigs.iocam
+            minifyEnabled false
+        }
     }
 
     compileOptions {
@@ -23,7 +54,6 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
-
 }
 
 dependencies {
