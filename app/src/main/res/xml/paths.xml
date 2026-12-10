@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths>
-    <files-path path="preview/" name="preview" />
-    <external-path path="iOCam/Pembaruan Aplikasi/" name="updates" />
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path path="iOCam/Pembaruan Aplikasi/" name="updates" />
 </paths>
