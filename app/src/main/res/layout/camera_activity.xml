@@ -258,7 +258,10 @@
                     android:layout_width="65dp"
                     android:layout_height="match_parent"
                     android:layout_gravity="center"
-                    android:src="@drawable/capture_btn" />
+                    android:src="@drawable/capture_btn"
+                    android:contentDescription="Ambil foto"
+                    android:clickable="true"
+                    android:focusable="true" />
 
                 <ProgressBar
                     android:id="@+id/captureProgressBar"
@@ -308,7 +311,9 @@
                     android:gravity="center"
                     android:padding="5dp"
                     android:text="@string/photo_mode"
-                    android:textAppearance="@style/MotionCam.TextAppearance.Small" />
+                    android:textAppearance="@style/MotionCam.TextAppearance.Small"
+                    android:textColor="@color/colorAccent"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/burstModeBtn"
