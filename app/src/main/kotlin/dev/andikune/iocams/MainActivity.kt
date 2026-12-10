@@ -85,7 +85,11 @@ class MainActivity : AppCompatActivity() {
     private var videoModeEnabled = false
     private var videoRecording = false
     private var livePhotoEnabled = false
-    private var livePhotoPending = false
+    @Volatile private var livePhotoPending = false
+    private val livePhotoAssetLock = Any()
+    private var pendingLivePhotoJpeg: ByteArray? = null
+    private var pendingLivePhotoClip: File? = null
+    private var pendingLivePhotoPresentationUs: Long? = null
     private var livePhotoRecorder: LivePhotoRecorder? = null
     private var mediaRecorder: MediaRecorder? = null
     private var videoOutputFile: File? = null
@@ -413,7 +417,7 @@ class MainActivity : AppCompatActivity() {
                     val buffer = image.planes[0].buffer
                     val bytes = ByteArray(buffer.remaining())
                     buffer.get(bytes)
-                    savePhoto(bytes)
+                    if (livePhotoPending) acceptLivePhotoJpeg(bytes) else savePhoto(bytes)
                 } finally {
                     image.close()
                 }
@@ -565,6 +569,10 @@ class MainActivity : AppCompatActivity() {
     }
     private fun toggleLivePhotoMode() {
         if (videoRecording || videoModeEnabled) { Toast.makeText(this, "Live Photo hanya tersedia pada mode foto.", Toast.LENGTH_SHORT).show(); return }
+        if (livePhotoPending) {
+            Toast.makeText(this, "Tunggu Motion Photo selesai disimpan.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (livePhotoEnabled) {
             captureSession?.close()
             captureSession = null
@@ -617,8 +625,8 @@ class MainActivity : AppCompatActivity() {
                     captureSession = null
                 }
             },
-            onComplete = { clip -> runOnUiThread {
-                saveVideo(clip)
+            onComplete = { clip, presentationTimestampUs -> runOnUiThread {
+                acceptLivePhotoClip(clip, presentationTimestampUs)
                 if (livePhotoEnabled && livePhotoRecorder === recorder && !isFinishing && !isDestroyed) {
                     captureSession?.close()
                     captureSession = null
@@ -641,6 +649,9 @@ class MainActivity : AppCompatActivity() {
                 captureButton.isEnabled = true
             } },
             onError = { message -> runOnUiThread {
+                clearPendingLivePhotoAssets()
+                livePhotoPending = false
+                captureButton.isEnabled = true
                 Toast.makeText(this, "Live Photo gagal: $message", Toast.LENGTH_LONG).show()
                 if (livePhotoEnabled && livePhotoRecorder === recorder && !isFinishing && !isDestroyed) {
                     captureSession?.close()
@@ -992,6 +1003,7 @@ class MainActivity : AppCompatActivity() {
         livePhotoRecorder = null
         livePhotoEnabled = false
         livePhotoPending = false
+        clearPendingLivePhotoAssets()
         if (::livePhotoButton.isInitialized) {
             livePhotoButton.text = "LIVE PHOTO OFF"
             livePhotoButton.setTextColor(getColor(R.color.white))
