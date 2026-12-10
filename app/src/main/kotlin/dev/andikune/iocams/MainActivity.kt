@@ -688,6 +688,15 @@ class MainActivity : AppCompatActivity() {
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
             val captureCallback = object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureStarted(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    timestamp: Long,
+                    frameNumber: Long
+                ) {
+                    if (livePhotoEnabled) livePhotoRecorder?.markShutter(timestamp)
+                }
+
                 override fun onCaptureCompleted(
                     session: CameraCaptureSession,
                     request: CaptureRequest,
@@ -729,7 +738,6 @@ class MainActivity : AppCompatActivity() {
             } else {
                 session.capture(request.build(), captureCallback, backgroundHandler)
             }
-            if (livePhotoEnabled) livePhotoRecorder?.markShutter()
         } catch (error: CameraAccessException) {
             resetCaptureButton()
             Toast.makeText(this, "Gagal mengambil foto: ${error.message}", Toast.LENGTH_LONG).show()
