@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
+import android.widget.Toast\nimport android.os.Build
 import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.io.PrintWriter
@@ -47,7 +47,7 @@ class IocamApplication : Application(), Application.ActivityLifecycleCallbacks {
 object CrashLogStore {
     private const val FILE_NAME = "crash_latest.txt"
 
-    private fun directory(context: Context) = File(context.filesDir, "Log Crash")
+    private fun directory(context: Context) = IocamStorage.crashDirectory()
 
     fun write(context: Context, thread: Thread, error: Throwable) {
         val dir = directory(context)
