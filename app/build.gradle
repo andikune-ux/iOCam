@@ -23,8 +23,8 @@ android {
         applicationId 'dev.andikune.iocams'
         minSdk 24
         targetSdk 33
-        versionCode 2026121004
-        versionName '0.2.2'
+        versionCode 2026121005
+        versionName '0.2.3'
     }
 
     signingConfigs {
