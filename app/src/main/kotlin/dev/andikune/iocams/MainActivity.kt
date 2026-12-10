@@ -18,6 +18,8 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.TotalCaptureResult
 import android.media.ImageReader
+import android.media.MediaRecorder
+import java.io.FileInputStream
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -59,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var gridQuickButton: TextView
     private lateinit var nightModeButton: TextView
     private lateinit var burstModeButton: TextView
+    private lateinit var videoModeButton: TextView
     private var lastConfiguredResolution: String? = null
     private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
     private val timerHandler = Handler()
@@ -78,6 +81,12 @@ class MainActivity : AppCompatActivity() {
     private var nightModeEnabled = false
     private var burstModeEnabled = false
     private var burstCaptureInProgress = false
+    private var videoModeEnabled = false
+    private var videoRecording = false
+    private var mediaRecorder: MediaRecorder? = null
+    private var videoOutputFile: File? = null
+    private var videoWidth = 1280
+    private var videoHeight = 720
     private var openingCamera = false
     private var capturing = false
     private var previewWidth = 1280
@@ -115,17 +124,19 @@ class MainActivity : AppCompatActivity() {
         gridQuickButton = findViewById(R.id.gridQuickBtn)
         nightModeButton = findViewById(R.id.nightModeBtn)
         burstModeButton = findViewById(R.id.burstModeBtn)
+        videoModeButton = findViewById(R.id.videoModeBtn)
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         }
         applyDisplaySettings()
 
-        captureButton.setOnClickListener { capturePhoto() }
+        captureButton.setOnClickListener { if (videoModeEnabled) { if (videoRecording) stopVideoRecording(true) else requestVideoRecording() } else capturePhoto() }
         switchCameraButton.setOnClickListener { switchCamera() }
         flashButton.setOnClickListener { toggleTorch() }
         nightModeButton.setOnClickListener { toggleNightMode() }
         burstModeButton.setOnClickListener { toggleBurstMode() }
+        videoModeButton.setOnClickListener { toggleVideoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
         gridQuickButton.setOnClickListener {
@@ -145,6 +156,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.settingsBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.nightModeBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.burstModeBtn).visibility = View.VISIBLE
+        findViewById<View>(R.id.videoModeBtn).visibility = View.VISIBLE
         findViewById<TextView>(R.id.zslModeBtn).text = getString(R.string.photo_mode)
         findViewById<View>(R.id.preview).visibility = View.GONE
         findViewById<View>(R.id.preview_frame).visibility = View.VISIBLE
@@ -267,6 +279,7 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_AUDIO) { if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVideoRecording() else Toast.makeText(this, "Izin mikrofon ditolak.", Toast.LENGTH_LONG).show(); return }
         if (requestCode != REQUEST_CAMERA) return
         val results = permissions.indices.associate {
             permissions[it] to (grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED)
@@ -368,6 +381,9 @@ class MainActivity : AppCompatActivity() {
             previewHeight = preview.height
         }
 
+        val recorderSizes = map.getOutputSizes(MediaRecorder::class.java)
+        val chosenVideo = recorderSizes?.filter { it.width >= 640 && it.height >= 360 }?.minByOrNull { kotlin.math.abs(it.width.toFloat() / it.height - 16f / 9f) * 10000 + kotlin.math.abs(it.width - 1280) + kotlin.math.abs(it.height - 720) }
+        if (chosenVideo != null) { videoWidth = chosenVideo.width; videoHeight = chosenVideo.height }
         val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)
         val selectedResolution = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
         lastConfiguredResolution = selectedResolution
@@ -511,6 +527,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleVideoMode() {
+        if (videoRecording) { Toast.makeText(this, "Hentikan rekaman sebelum mengganti mode.", Toast.LENGTH_SHORT).show(); return }
+        videoModeEnabled = !videoModeEnabled; nightModeButton.isEnabled = !videoModeEnabled; burstModeButton.isEnabled = !videoModeEnabled
+        videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else "Ambil foto"
+        Toast.makeText(this, if (videoModeEnabled) "Mode video" else "Mode foto", Toast.LENGTH_SHORT).show()
+    }
+    private fun requestVideoRecording() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO) else startVideoRecording()
+    }
+    @SuppressLint("MissingPermission")
+    private fun startVideoRecording() {
+        val camera = cameraDevice ?: return; val preview = previewSurface ?: return; if (videoRecording || isFinishing) return
+        val file = File(cacheDir, "iocam_video_" + System.currentTimeMillis() + ".mp4")
+        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
+        try {
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC); recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); recorder.setOutputFile(file.absolutePath)
+            recorder.setVideoEncodingBitRate(6000000); recorder.setVideoFrameRate(30); recorder.setVideoSize(videoWidth, videoHeight)
+            recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264); recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(128000); recorder.setAudioSamplingRate(44100); recorder.setOrientationHint(jpegOrientation()); recorder.prepare()
+            val encoder = recorder.surface; captureSession?.close(); captureSession = null
+            camera.createCaptureSession(listOf(preview, encoder), object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(session: CameraCaptureSession) {
+                    if (cameraDevice !== camera || isFinishing) { session.close(); recorder.release(); file.delete(); return }
+                    try {
+                        val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(preview); addTarget(encoder); set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO); set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF) }
+                        session.setRepeatingRequest(req.build(), null, backgroundHandler); recorder.start(); mediaRecorder = recorder; videoOutputFile = file; videoRecording = true; captureSession = session
+                        runOnUiThread { captureButton.isEnabled = true; captureButton.contentDescription = "Hentikan rekaman"; Toast.makeText(this@MainActivity, "Merekam video…", Toast.LENGTH_SHORT).show() }
+                    } catch (e: Exception) { session.close(); recorder.release(); file.delete(); createPreviewSession(); runOnUiThread { Toast.makeText(this@MainActivity, "Gagal memulai video: " + e.message, Toast.LENGTH_LONG).show() } }
+                }
+                override fun onConfigureFailed(session: CameraCaptureSession) { session.close(); recorder.release(); file.delete(); createPreviewSession(); runOnUiThread { Toast.makeText(this@MainActivity, "Konfigurasi video tidak didukung.", Toast.LENGTH_LONG).show() } }
+            }, backgroundHandler)
+        } catch (e: Exception) { recorder.release(); file.delete(); createPreviewSession(); Toast.makeText(this, "Tidak dapat memulai video: " + e.message, Toast.LENGTH_LONG).show() }
+    }
+    private fun stopVideoRecording(save: Boolean) {
+        if (!videoRecording) return; videoRecording = false; val recorder = mediaRecorder; val file = videoOutputFile; mediaRecorder = null; videoOutputFile = null; var valid = true
+        try { recorder?.stop() } catch (_: RuntimeException) { valid = false; Toast.makeText(this, "Video terlalu singkat.", Toast.LENGTH_SHORT).show() }
+        finally { try { recorder?.reset() } catch (_: Exception) { }; recorder?.release(); captureSession?.close(); captureSession = null }
+        if (save && valid && file != null && file.exists() && file.length() > 0L) saveVideo(file) else file?.delete()
+        if (!isFinishing && !isDestroyed && cameraDevice != null && previewView.isAvailable) createPreviewSession()
+    }
+    private fun saveVideo(file: File) {
+        var uri: Uri? = null
+        try {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()); val folder = settings.getString(CameraSettings.FOLDER, "iOCam") ?: "iOCam"
+            val values = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, "iOCam_" + stamp + ".mp4"); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4"); put(MediaStore.Video.Media.DATE_ADDED, System.currentTimeMillis() / 1000); if (Build.VERSION.SDK_INT >= 29) { put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/" + folder); put(MediaStore.Video.Media.IS_PENDING, 1) } }
+            val dest = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("Gagal membuat video")
+            uri = dest; contentResolver.openOutputStream(dest)?.use { out -> FileInputStream(file).use { input -> input.copyTo(out) } } ?: throw IllegalStateException("Gagal menulis video")
+            if (Build.VERSION.SDK_INT >= 29) contentResolver.update(dest, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            Toast.makeText(this, "Video tersimpan di DCIM/" + folder, Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { uri?.let { contentResolver.delete(it, null, null) }; Toast.makeText(this, "Gagal menyimpan video: " + e.message, Toast.LENGTH_LONG).show() } finally { file.delete() }
+    }
     private fun capturePhoto() {
         val seconds = settings.getString(CameraSettings.TIMER, "0")?.toLongOrNull() ?: 0L
         if (seconds > 0L && !capturing) {
@@ -769,6 +838,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun closeCamera() {
         timerHandler.removeCallbacksAndMessages(null)
+        if (videoRecording) stopVideoRecording(false)
+        mediaRecorder?.release(); mediaRecorder = null; videoOutputFile?.delete(); videoOutputFile = null
         captureSession?.close()
         captureSession = null
         cameraDevice?.close()
@@ -789,6 +860,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_CAMERA = 100
+        private const val REQUEST_AUDIO = 101
         private const val PERMISSION_REQUESTED = "camera_permission_requested"
         private const val MAX_JPEG_PIXELS = 16_000_000L
     }
