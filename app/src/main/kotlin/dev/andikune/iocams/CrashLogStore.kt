@@ -18,6 +18,7 @@ class IocamApplication : Application(), Application.ActivityLifecycleCallbacks {
 
     override fun onCreate() {
         super.onCreate()
+        IocamStorage.ensureDirectories(this)
         registerActivityLifecycleCallbacks(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
