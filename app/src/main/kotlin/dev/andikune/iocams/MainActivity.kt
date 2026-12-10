@@ -648,6 +648,8 @@ class MainActivity : AppCompatActivity() {
                         startLivePhotoBuffer()
                         createPreviewSession()
                     } catch (_: Exception) {
+                        livePhotoRecorder?.abort()
+                        livePhotoRecorder = null
                         livePhotoEnabled = false
                         livePhotoButton.text = "LIVE PHOTO OFF"
                         livePhotoButton.setTextColor(getColor(R.color.white))
