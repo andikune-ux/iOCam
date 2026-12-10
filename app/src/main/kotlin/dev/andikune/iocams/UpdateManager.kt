@@ -38,6 +38,7 @@ object UpdateManager {
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "iOCam-Android")
                 }
+                val status = connection.responseCode
                 if (status == HttpURLConnection.HTTP_NOT_FOUND) {
                     connection.disconnect()
                     throw IllegalStateException("Belum ada release stabil iOCam yang dipublikasikan.")
@@ -80,7 +81,7 @@ object UpdateManager {
                         else Toast.makeText(context, "iOCam sudah menggunakan versi terbaru.", Toast.LENGTH_LONG).show()
                     }
                 } else {
-                    appContext.mainExecutor.execute {
+                    mainHandler.post {
                         if (latestCode > currentCode) showUpdateDialog(context, tag, downloadUrl)
                         else Toast.makeText(context, "iOCam sudah menggunakan versi terbaru.", Toast.LENGTH_LONG).show()
                     }
@@ -152,7 +153,7 @@ object UpdateManager {
                 mainHandler.post { install(context, apk) }
             } catch (error: Exception) {
                 partial?.delete()
-                context.mainExecutor.execute {
+                mainHandler.post {
                     AlertDialog.Builder(context)
                         .setTitle("Update gagal")
                         .setMessage(error.message ?: "APK gagal diunduh atau diverifikasi.")
