@@ -21,11 +21,9 @@ import android.media.ImageReader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
-import android.provider.Settings
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -138,7 +136,6 @@ class MainActivity : AppCompatActivity() {
 
         previewView.surfaceTextureListener = surfaceListener
         requestCameraPermission()
-        requestIocamStorageAccess()
         // Cover devices where the TextureView surface was already created
         // before the listener was attached.
         previewView.post {
@@ -154,7 +151,6 @@ class MainActivity : AppCompatActivity() {
         if (lastConfiguredResolution != null && lastConfiguredResolution != selectedResolution) {
             closeCamera()
         }
-        if (hasIocamStorageAccess()) IocamStorage.ensureDirectories()
         if (::previewView.isInitialized && previewView.isAvailable && hasCameraPermission()) {
             openCamera()
         }
@@ -194,29 +190,6 @@ class MainActivity : AppCompatActivity() {
         }
         backgroundThread = null
         backgroundHandler = null
-    }
-
-    private fun hasIocamStorageAccess(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
-
-    private fun requestIocamStorageAccess() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        if (hasIocamStorageAccess()) {
-            IocamStorage.ensureDirectories()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Izin penyimpanan iOCam")
-            .setMessage("Agar folder iOCam, Pembaruan Aplikasi, dan Log Crash dapat dibuat langsung di Penyimpanan Internal, Android 11 ke atas memerlukan izin Akses semua file. Izin ini juga memungkinkan iOCam mengelola file pada folder tersebut. Foto kamera tetap disimpan melalui galeri Android.")
-            .setNegativeButton("Nanti", null)
-            .setPositiveButton("Buka pengaturan") { _, _ ->
-                try {
-                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
-                } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                }
-            }
-            .show()
     }
 
     private fun hasCameraPermission(): Boolean =
