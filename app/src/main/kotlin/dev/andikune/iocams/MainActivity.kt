@@ -449,18 +449,19 @@ class MainActivity : AppCompatActivity() {
         var uri: Uri? = null
         try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val folder = settings.getString(CameraSettings.FOLDER, "iOCam") ?: "iOCam"
             val name = "iOCam_$timestamp.jpg"
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                 put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/iOCam")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/" + folder)
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 } else {
                     val directory = File(
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                        "iOCam"
+                        folder
                     )
                     if (!directory.exists() && !directory.mkdirs()) {
                         throw IllegalStateException("Folder DCIM/iOCam tidak dapat dibuat.")
@@ -482,7 +483,7 @@ class MainActivity : AppCompatActivity() {
                 lastPhotoUri = savedUri
                 capturePreview.setImageURI(savedUri)
                 capturePreview.visibility = View.VISIBLE
-                Toast.makeText(this, "Foto tersimpan di DCIM/iOCam.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Foto tersimpan di DCIM/$folder.", Toast.LENGTH_SHORT).show()
                 resetCaptureButton()
             }
         } catch (error: Exception) {
@@ -546,7 +547,18 @@ class MainActivity : AppCompatActivity() {
         previewView.setTransform(matrix)
     }
 
+    private fun applyDisplaySettings() {
+        if (!::cameraGrid.isInitialized) return
+        cameraGrid.visibility = if (settings.getBoolean(CameraSettings.GRID, true)) View.VISIBLE else View.GONE
+        if (settings.getBoolean(CameraSettings.KEEP_SCREEN, true)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     private fun closeCamera() {
+        timerHandler.removeCallbacksAndMessages(null)
         captureSession?.close()
         captureSession = null
         cameraDevice?.close()
