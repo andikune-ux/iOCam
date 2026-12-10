@@ -99,6 +99,21 @@ class SettingsActivity : AppCompatActivity() {
         card {
             info("RAW/DNG, HDR komputasional, Night Mode multi-frame, burst, dan pemrosesan warna lanjutan belum didukung oleh mesin kamera saat ini.")
         }
+        section("TENTANG iOCam")
+        card {
+            info("Pembaruan resmi diperiksa melalui GitHub Releases. APK diverifikasi berdasarkan package, versi, dan sertifikat penandatangan sebelum pemasangan.")
+            divider()
+            actionRow("Cek Update", "Periksa versi terbaru iOCam") {
+                UpdateManager.check(this@SettingsActivity)
+            }
+            divider()
+            val versionInfo = try {
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                val code = if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+                "Versi ${packageInfo.versionName} ($code)"
+            } catch (_: Exception) { "Versi tidak diketahui" }
+            info(versionInfo)
+        }
         list.addView(TextView(this).apply {
             text = "RESET SEMUA PENGATURAN"
             textSize = 12f
@@ -158,6 +173,30 @@ class SettingsActivity : AppCompatActivity() {
         row.setOnClickListener {
             AlertDialog.Builder(this).setTitle(label).setItems(options) { _, which -> action(which) }.show()
         }
+        list.addView(row)
+    }
+
+    private fun actionRow(label: String, subtitle: String, action: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(15), 0, dp(15))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = label; textSize = 15f; setTextColor(Color.WHITE)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = subtitle; textSize = 11f; setTextColor(Color.rgb(169, 187, 197))
+            })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply {
+            text = "PERIKSA  ›"; textSize = 12f; setTextColor(Color.rgb(138, 243, 228))
+        })
         list.addView(row)
     }
 
