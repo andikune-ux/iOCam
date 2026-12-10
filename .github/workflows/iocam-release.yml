@@ -1,0 +1,98 @@
+name: iOCam GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iocam-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish tagged APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout exact tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Verify tag and source commit
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          GRADLE_VERSION="$(sed -n "s/^[[:space:]]*versionName[[:space:]]*'\([^']*\)'.*/\1/p" app/build.gradle | head -n 1)"
+          GRADLE_CODE="$(sed -n "s/^[[:space:]]*versionCode[[:space:]]*\([0-9][0-9]*\).*/\1/p" app/build.gradle | head -n 1)"
+          test "$VERSION" = "$GRADLE_VERSION"
+          test -n "$GRADLE_CODE"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$GRADLE_CODE" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION ($GRADLE_CODE)"
+          echo "Source SHA: $GITHUB_SHA"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -x "$SDKMANAGER"
+          printf 'y\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
+          "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt" >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Verify stable signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s signing/iocam-release.keystore.base64
+          base64 --decode signing/iocam-release.keystore.base64 > "$RUNNER_TEMP/iocam-signing.keystore"
+          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \
+            -storepass android -alias androiddebugkey
+          rm -f "$RUNNER_TEMP/iocam-signing.keystore"
+
+      - name: Build signed release APK
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify APK identity, version, and signature
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          EXPECTED_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          grep -F "package: name='dev.andikune.iocams' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION'" <<< "$BADGING"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" | tee "$APK.sha256"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: iOCam v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+          fail_on_unmatched_files: true
