@@ -49,6 +49,9 @@ jobs:
             -storepass android -alias androiddebugkey
           rm -f "$RUNNER_TEMP/iocam-signing.keystore"
 
+      - name: Run JVM unit tests
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
       - name: Build signed debug APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
