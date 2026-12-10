@@ -1,6 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#263F43"/>
-    <corners android:radius="14dp"/>
-    <stroke android:width="1dp" android:color="#5DE2D0"/>
-</shape>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true"><shape><solid android:color="#8061E6D5" /><corners android:radius="14dp" /></shape></item>
+    <item><shape><solid android:color="#4D1D746E" /><corners android:radius="14dp" /><stroke android:width="1dp" android:color="#9961E6D5" /></shape></item>
+</selector>
