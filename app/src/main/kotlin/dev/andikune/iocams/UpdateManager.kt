@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
+import android.view.ContextThemeWrapper
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import org.json.JSONObject
@@ -83,7 +84,7 @@ object UpdateManager {
             } catch (error: Exception) {
                 mainHandler.post {
                     if (!isActivityUsable(context)) return@post
-                    AlertDialog.Builder(context)
+                    AlertDialog.Builder(ContextThemeWrapper(context, R.style.DarkDialog))
                         .setTitle("Pemeriksaan update gagal")
                         .setMessage(error.message ?: "Tidak dapat menghubungi GitHub. Periksa koneksi internet.")
                         .setPositiveButton("OK", null)
@@ -123,13 +124,13 @@ object UpdateManager {
     private fun downloadAndInstall(context: Context, url: String) {
         Toast.makeText(context, "Mengunduh pembaruan…", Toast.LENGTH_LONG).show()
         executor.execute {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-                throw IllegalStateException("Aktifkan izin Akses semua file untuk menyimpan APK di Penyimpanan Internal/iOCam/Pembaruan Aplikasi.")
-            }
             val folder = IocamStorage.updateDirectory()
             val apk = File(folder, APK_ASSET)
             val partFile = File(folder, "$APK_ASSET.part")
             try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                    throw IllegalStateException("Aktifkan izin Akses semua file untuk menyimpan APK di Penyimpanan Internal/iOCam/Pembaruan Aplikasi.")
+                }
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Folder update tidak dapat dibuat.")
                 val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
