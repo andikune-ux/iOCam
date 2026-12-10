@@ -23,6 +23,7 @@ class LivePhotoRecorder(
     private val height: Int,
     private val orientation: Int,
     private val outputFile: File,
+    private val onPostrollComplete: () -> Unit = {},
     private val onComplete: (File) -> Unit,
     private val onError: (String) -> Unit
 ) {
@@ -107,6 +108,7 @@ class LivePhotoRecorder(
         thread(name = "iOCam-LivePhotoFinish") {
             try {
                 Thread.sleep(1500L)
+                onPostrollComplete()
                 finishAndMux()
             } catch (e: Exception) {
                 fail(e.message ?: "Gagal menyelesaikan Live Photo")
