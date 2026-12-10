@@ -51,6 +51,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var switchCameraButton: View
     private lateinit var capturePreview: ImageView
     private lateinit var flashButton: TextView
+    private lateinit var cameraGrid: View
+    private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
+    private val timerHandler = Handler()
 
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
@@ -80,7 +83,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Screen-on behavior is controlled by the saved camera preference.
         hideSystemUi()
         // Start the camera worker before the TextureView can report that its
         // surface is ready. This prevents an early surface callback from being
@@ -94,6 +97,9 @@ class MainActivity : AppCompatActivity() {
         switchCameraButton = findViewById(R.id.switchCameraBtn)
         capturePreview = findViewById(R.id.capturePreview)
         flashButton = findViewById(R.id.flashBtn)
+        cameraGrid = findViewById(R.id.cameraGrid)
+        findViewById<View>(R.id.settingsBtn).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        applyDisplaySettings()
 
         captureButton.setOnClickListener { capturePhoto() }
         switchCameraButton.setOnClickListener { switchCamera() }
@@ -107,7 +113,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.previewAdjustments).visibility = View.GONE
         findViewById<View>(R.id.rawEnableBtn).visibility = View.GONE
         findViewById<View>(R.id.hdrEnableBtn).visibility = View.GONE
-        findViewById<View>(R.id.settingsBtn).visibility = View.GONE
+        findViewById<View>(R.id.settingsBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.nightModeBtn).visibility = View.GONE
         findViewById<View>(R.id.burstModeBtn).visibility = View.GONE
         findViewById<TextView>(R.id.zslModeBtn).text = getString(R.string.photo_mode)
@@ -126,6 +132,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         startBackgroundThread()
+        applyDisplaySettings()
         if (::previewView.isInitialized && previewView.isAvailable && hasCameraPermission()) {
             openCamera()
         }
@@ -557,7 +564,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyDisplaySettings() {
+        if (!::cameraGrid.isInitialized) return
+        cameraGrid.visibility = if (settings.getBoolean(CameraSettings.GRID, true)) View.VISIBLE else View.GONE
+        if (settings.getBoolean(CameraSettings.KEEP_SCREEN, true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     private fun closeCamera() {
+        timerHandler.removeCallbacksAndMessages(null)
         timerHandler.removeCallbacksAndMessages(null)
         captureSession?.close()
         captureSession = null
