@@ -6,6 +6,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -22,6 +24,7 @@ object UpdateManager {
     private const val PREFS = "iocam_update_preferences"
     private const val SKIPPED_VERSION = "skipped_version"
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun check(context: Context) {
         val appContext = context.applicationContext
@@ -34,6 +37,14 @@ object UpdateManager {
                     readTimeout = 20_000
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "iOCam-Android")
+                }
+                if (status == HttpURLConnection.HTTP_NOT_FOUND) {
+                    connection.disconnect()
+                    throw IllegalStateException("Belum ada release stabil iOCam yang dipublikasikan.")
+                }
+                if (status !in 200..299) {
+                    connection.disconnect()
+                    throw IllegalStateException("GitHub mengembalikan HTTP $status.")
                 }
                 val payload = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 connection.disconnect()
@@ -64,7 +75,7 @@ object UpdateManager {
                     val latest = tag.split(".").mapNotNull { it.toIntOrNull() }
                     val installed = current.versionName.orEmpty().removePrefix("v").split(".").mapNotNull { it.toIntOrNull() }
                     val newer = compareVersions(latest, installed) > 0
-                    appContext.mainExecutor.execute {
+                    mainHandler.post {
                         if (newer) showUpdateDialog(context, tag, downloadUrl)
                         else Toast.makeText(context, "iOCam sudah menggunakan versi terbaru.", Toast.LENGTH_LONG).show()
                     }
@@ -138,7 +149,7 @@ object UpdateManager {
                 verifyApk(context, partial)
                 if (apk.exists()) apk.delete()
                 if (!partial.renameTo(apk)) throw IllegalStateException("APK tidak dapat disimpan.")
-                context.mainExecutor.execute { install(context, apk) }
+                mainHandler.post { install(context, apk) }
             } catch (error: Exception) {
                 partial?.delete()
                 context.mainExecutor.execute {
