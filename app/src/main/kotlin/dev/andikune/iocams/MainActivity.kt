@@ -82,6 +82,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
+        // Start the camera worker before the TextureView can report that its
+        // surface is ready. This prevents an early surface callback from being
+        // discarded because backgroundHandler is still null.
+        startBackgroundThread()
         setContentView(R.layout.camera_activity)
 
         cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -112,6 +116,11 @@ class MainActivity : AppCompatActivity() {
 
         previewView.surfaceTextureListener = surfaceListener
         requestCameraPermission()
+        // Cover devices where the TextureView surface was already created
+        // before the listener was attached.
+        previewView.post {
+            if (previewView.isAvailable && hasCameraPermission()) openCamera()
+        }
     }
 
     override fun onResume() {
