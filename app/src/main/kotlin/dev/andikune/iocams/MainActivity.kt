@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     private var videoModeEnabled = false
     private var videoRecording = false
     private var livePhotoEnabled = false
+    private var livePhotoPending = false
     private var livePhotoRecorder: LivePhotoRecorder? = null
     private var mediaRecorder: MediaRecorder? = null
     private var videoOutputFile: File? = null
@@ -582,14 +583,8 @@ class MainActivity : AppCompatActivity() {
     private fun enableLivePhotoMode() {
         if (cameraDevice == null || livePhotoEnabled) return
         try {
-            val file = File(cacheDir, "iocam_live_" + System.currentTimeMillis() + ".mp4")
-            val recorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
-                onComplete = { clip -> runOnUiThread { saveVideo(clip) } },
-                onError = { message -> runOnUiThread { Toast.makeText(this, "Live Photo gagal: $message", Toast.LENGTH_LONG).show() } }
-            )
-            livePhotoRecorder = recorder
-            recorder.start()
             livePhotoEnabled = true
+            startLivePhotoBuffer()
             livePhotoButton.text = "LIVE PHOTO ON"
             livePhotoButton.setTextColor(getColor(R.color.accentText))
             captureSession?.close()
@@ -604,6 +599,56 @@ class MainActivity : AppCompatActivity() {
             livePhotoButton.setTextColor(getColor(R.color.white))
             Toast.makeText(this, "Live Photo tidak dapat dimulai: " + error.message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun startLivePhotoBuffer() {
+        val file = File(cacheDir, "iocam_live_" + System.currentTimeMillis() + ".mp4")
+        lateinit var recorder: LivePhotoRecorder
+        recorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
+            onComplete = { clip -> runOnUiThread {
+                saveVideo(clip)
+                if (livePhotoEnabled && livePhotoRecorder === recorder && !isFinishing && !isDestroyed) {
+                    captureSession?.close()
+                    captureSession = null
+                    livePhotoRecorder = null
+                    try {
+                        startLivePhotoBuffer()
+                        createPreviewSession()
+                    } catch (error: Exception) {
+                        livePhotoEnabled = false
+                        livePhotoPending = false
+                        livePhotoRecorder?.abort()
+                        livePhotoRecorder = null
+                        livePhotoButton.text = "LIVE PHOTO OFF"
+                        livePhotoButton.setTextColor(getColor(R.color.white))
+                        captureButton.isEnabled = true
+                        Toast.makeText(this, "Live Photo dihentikan: " + error.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                livePhotoPending = false
+                captureButton.isEnabled = true
+            } },
+            onError = { message -> runOnUiThread {
+                Toast.makeText(this, "Live Photo gagal: $message", Toast.LENGTH_LONG).show()
+                if (livePhotoEnabled && livePhotoRecorder === recorder && !isFinishing && !isDestroyed) {
+                    captureSession?.close()
+                    captureSession = null
+                    livePhotoRecorder = null
+                    try {
+                        startLivePhotoBuffer()
+                        createPreviewSession()
+                    } catch (_: Exception) {
+                        livePhotoEnabled = false
+                        livePhotoButton.text = "LIVE PHOTO OFF"
+                        livePhotoButton.setTextColor(getColor(R.color.white))
+                    }
+                }
+                livePhotoPending = false
+                captureButton.isEnabled = true
+            } }
+        )
+        livePhotoRecorder = recorder
+        recorder.start()
     }
 
     private fun requestVideoRecording() {
@@ -694,7 +739,11 @@ class MainActivity : AppCompatActivity() {
                     timestamp: Long,
                     frameNumber: Long
                 ) {
-                    if (livePhotoEnabled) livePhotoRecorder?.markShutter(timestamp)
+                    if (livePhotoEnabled) {
+                        livePhotoPending = true
+                        runOnUiThread { captureButton.isEnabled = false }
+                        livePhotoRecorder?.markShutter(timestamp)
+                    }
                 }
 
                 override fun onCaptureCompleted(
@@ -713,6 +762,7 @@ class MainActivity : AppCompatActivity() {
                     failure: android.hardware.camera2.CaptureFailure
                 ) {
                     burstCaptureInProgress = false
+                    livePhotoPending = false
                     resetCaptureButton()
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Pengambilan foto gagal.", Toast.LENGTH_LONG).show()
@@ -815,7 +865,7 @@ class MainActivity : AppCompatActivity() {
     private fun resetCaptureButton() {
         runOnUiThread {
             capturing = false
-            captureButton.isEnabled = true
+            captureButton.isEnabled = !livePhotoPending
         }
     }
 
@@ -926,6 +976,7 @@ class MainActivity : AppCompatActivity() {
         livePhotoRecorder?.abort()
         livePhotoRecorder = null
         livePhotoEnabled = false
+        livePhotoPending = false
         if (::livePhotoButton.isInitialized) {
             livePhotoButton.text = "LIVE PHOTO OFF"
             livePhotoButton.setTextColor(getColor(R.color.white))
