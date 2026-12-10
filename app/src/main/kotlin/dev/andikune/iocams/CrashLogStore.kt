@@ -8,7 +8,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import android.os.Build
 import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.io.PrintWriter
@@ -48,7 +47,7 @@ class IocamApplication : Application(), Application.ActivityLifecycleCallbacks {
 object CrashLogStore {
     private const val FILE_NAME = "crash_latest.txt"
 
-    private fun directory(context: Context) = IocamStorage.crashDirectory()
+    private fun directory(context: Context) = IocamStorage.crashDirectory(context)
 
     fun write(context: Context, thread: Thread, error: Throwable) {
         val dir = directory(context)
@@ -79,7 +78,7 @@ object CrashLogStore {
         val report = try { reportFile.readText(Charsets.UTF_8) } catch (_: Exception) { return }
         AlertDialog.Builder(activity)
             .setTitle("Log crash sebelumnya")
-            .setMessage("iOCam mendeteksi aplikasi pernah berhenti secara tidak normal. Log tersimpan di penyimpanan privat aplikasi.")
+            .setMessage("iOCam mendeteksi aplikasi pernah berhenti secara tidak normal. Log berada di penyimpanan internal privat iOCam.")
             .setNeutralButton("Kembali", null)
             .setNegativeButton("Hapus") { _, _ ->
                 if (!reportFile.delete()) {
