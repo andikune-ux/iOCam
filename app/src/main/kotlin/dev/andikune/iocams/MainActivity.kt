@@ -607,8 +607,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun startLivePhotoBuffer() {
         val file = File(cacheDir, "iocam_live_" + System.currentTimeMillis() + ".mp4")
-        lateinit var recorder: LivePhotoRecorder
-        recorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
+        var recorder: LivePhotoRecorder? = null
+        val newRecorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
             onPostrollComplete = {
                 captureSession?.close()
                 captureSession = null
@@ -655,8 +655,9 @@ class MainActivity : AppCompatActivity() {
                 captureButton.isEnabled = true
             } }
         )
-        livePhotoRecorder = recorder
-        recorder.start()
+        recorder = newRecorder
+        livePhotoRecorder = newRecorder
+        newRecorder.start()
     }
 
     private fun requestVideoRecording() {
