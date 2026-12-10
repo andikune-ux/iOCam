@@ -1,25 +1,26 @@
 package dev.andikune.iocams
 
-import android.os.Environment
+import android.content.Context
 import java.io.File
 
 /**
- * Shared public storage layout for iOCam.
- * Android 11+ requires the user-granted MANAGE_EXTERNAL_STORAGE special access
- * before direct filesystem access to this app-owned folder.
+ * App-private storage required by AI Rulebook V3.
+ * No broad/shared-storage permission is needed for these directories.
  */
 object IocamStorage {
-    private fun rootDirectory(): File =
-        File(Environment.getExternalStorageDirectory(), "iOCam")
+    private fun rootDirectory(context: Context): File =
+        File(context.filesDir, "iOCam")
 
-    fun updateDirectory(): File = File(rootDirectory(), "Pembaruan Aplikasi")
+    fun updateDirectory(context: Context): File =
+        File(rootDirectory(context), "Pembaruan Aplikasi")
 
-    fun crashDirectory(): File = File(rootDirectory(), "Log Crash")
+    fun crashDirectory(context: Context): File =
+        File(rootDirectory(context), "Log Crash")
 
-    fun ensureDirectories(): Boolean {
-        val root = rootDirectory()
-        val updates = updateDirectory()
-        val crashes = crashDirectory()
+    fun ensureDirectories(context: Context): Boolean {
+        val root = rootDirectory(context)
+        val updates = updateDirectory(context)
+        val crashes = crashDirectory(context)
         return (root.isDirectory || root.mkdirs()) &&
             (updates.isDirectory || updates.mkdirs()) &&
             (crashes.isDirectory || crashes.mkdirs())
