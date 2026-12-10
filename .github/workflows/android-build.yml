@@ -69,7 +69,7 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams' versionCode='2026121003' versionName='0.2.1'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams' versionCode='2026121004' versionName='0.2.2'"
           sha256sum "$APK"
 
       - name: Upload installable APKs
