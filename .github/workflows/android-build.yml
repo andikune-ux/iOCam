@@ -71,14 +71,14 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
-          grep -F "package: name='dev.andikune.iocams' versionCode='2026121005' versionName='0.2.3'" <<< "$BADGING"
+          grep -F "package: name='dev.andikune.iocams' versionCode='2026121006' versionName='0.2.4'" <<< "$BADGING"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK" | tee "$APK.sha256"
 
       - name: Upload installable APKs
         uses: actions/upload-artifact@v4
         with:
-          name: iOCam-build-v0.2.3
+          name: iOCam-build-v0.2.4
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release.apk
@@ -91,7 +91,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const version = '0.2.3';
+            const version = '0.2.4';
             const tag = `v${version}`;
             const { owner, repo } = context.repo;
             try {
@@ -110,9 +110,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.3
+          tag_name: v0.2.4
           target_commitish: ${{ github.sha }}
-          name: iOCam v0.2.3
+          name: iOCam v0.2.4
           generate_release_notes: true
           make_latest: true
           files: |
