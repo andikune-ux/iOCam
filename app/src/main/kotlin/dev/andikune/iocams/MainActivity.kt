@@ -564,15 +564,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyDisplaySettings() {
-        if (!::cameraGrid.isInitialized) return
-        cameraGrid.visibility = if (settings.getBoolean(CameraSettings.GRID, true)) View.VISIBLE else View.GONE
-        if (settings.getBoolean(CameraSettings.KEEP_SCREEN, true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
     private fun closeCamera() {
-        timerHandler.removeCallbacksAndMessages(null)
         timerHandler.removeCallbacksAndMessages(null)
         captureSession?.close()
         captureSession = null
