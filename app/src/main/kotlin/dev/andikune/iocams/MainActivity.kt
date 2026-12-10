@@ -107,7 +107,10 @@ class MainActivity : AppCompatActivity() {
         timerQuickButton = findViewById(R.id.timerQuickBtn)
         resolutionQuickButton = findViewById(R.id.resolutionQuickBtn)
         gridQuickButton = findViewById(R.id.gridQuickBtn)
-        findViewById<View>(R.id.settingsBtn).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        findViewById<View>(R.id.settingsBtn).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
         applyDisplaySettings()
 
         captureButton.setOnClickListener { capturePhoto() }
