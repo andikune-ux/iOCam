@@ -6,24 +6,26 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 jobs:
   build:
-    name: Build installable APK
+    name: Build, verify, and publish iOCam
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ github.sha }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Install Android SDK packages
         shell: bash
@@ -32,7 +34,7 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
-          printf 'y\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
+          printf 'y\\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
           "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt" >/dev/null
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -43,14 +45,14 @@ jobs:
           set -euo pipefail
           test -s signing/iocam-release.keystore.base64
           base64 --decode signing/iocam-release.keystore.base64 > "$RUNNER_TEMP/iocam-signing.keystore"
-          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \
+          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \\
             -storepass android -alias androiddebugkey
           rm -f "$RUNNER_TEMP/iocam-signing.keystore"
 
       - name: Build signed debug APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Verify APK signature and package
+      - name: Verify debug APK signature and package
         shell: bash
         run: |
           set -euo pipefail
@@ -59,25 +61,76 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams'"
           sha256sum "$APK"
 
-      - name: Build signed release candidate
+      - name: Build signed release APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
-      - name: Verify release APK identity and signature
+      - name: Verify release APK identity, version, and signature
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          grep -F "package: name='dev.andikune.iocams' versionCode='2026121005' versionName='0.2.3'" <<< "$BADGING"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams' versionCode='2026121004' versionName='0.2.2'"
-          sha256sum "$APK"
+          sha256sum "$APK" | tee "$APK.sha256"
 
       - name: Upload installable APKs
         uses: actions/upload-artifact@v4
         with:
-          name: iOCam-build-candidates
+          name: iOCam-build-v0.2.3
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
           if-no-files-found: error
           retention-days: 7
+
+      - name: Check release freshness and immutable tag
+        id: release_gate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const version = '0.2.3';
+            const tag = `v${version}`;
+            const { owner, repo } = context.repo;
+            const runs = await github.paginate(
+              github.rest.actions.listWorkflowRunsForRepo,
+              { owner, repo, workflow_id: context.workflowId, branch: 'master', per_page: 100 }
+            );
+            const newerSuccessful = runs.find(run =>
+              run.id !== context.runId &&
+              run.status === 'completed' &&
+              run.conclusion === 'success' &&
+              run.run_number > context.runNumber
+            );
+            if (newerSuccessful) {
+              core.notice(`Release skipped: newer successful run #${newerSuccessful.run_number} already exists.`);
+              core.setOutput('eligible', 'false');
+              return;
+            }
+            try {
+              const existing = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
+              if (existing.data.object.sha !== context.sha) {
+                core.setFailed(`Immutable tag ${tag} already points to ${existing.data.object.sha}; refusing to move it to ${context.sha}. Bump versionName and versionCode before another release.`);
+                return;
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            core.setOutput('eligible', 'true');
+            core.info(`Eligible release: ${tag} from ${context.sha}`);
+
+      - name: Publish GitHub Release
+        if: steps.release_gate.outputs.eligible == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.3
+          target_commitish: ${{ github.sha }}
+          name: iOCam v0.2.3
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+          fail_on_unmatched_files: true
