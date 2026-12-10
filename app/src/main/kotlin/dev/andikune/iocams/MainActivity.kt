@@ -320,7 +320,7 @@ class MainActivity : Activity() {
                 ?: android.util.Size(1920, 1080)
             imageReader?.close()
             imageReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, android.graphics.ImageFormat.JPEG, 2).apply {
-                setOnImageAvailableListener({ reader -> saveImage(reader.acquireNextImage()) }, handler)
+                setOnImageAvailableListener({ reader -> saveImage(reader.acquireLatestImage()) }, handler)
             }
 
             cameraManager.openCamera(selectedId, object : CameraDevice.StateCallback() {
@@ -439,11 +439,13 @@ class MainActivity : Activity() {
                 addTarget(reader.surface)
                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                set(
-                    CaptureRequest.CONTROL_AE_MODE,
-                    if (flashEnabled && flashAvailable) CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH
-                    else CaptureRequest.CONTROL_AE_MODE_ON
-                )
+                // Keep the torch mode consistent between preview and still capture.
+                set(CaptureRequest.FLASH_MODE, if (flashEnabled && flashAvailable) {
+                    CaptureRequest.FLASH_MODE_TORCH
+                } else {
+                    CaptureRequest.FLASH_MODE_OFF
+                })
+                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                 set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
             }
             session.capture(builder.build(), object : CameraCaptureSession.CaptureCallback() {
@@ -515,13 +517,21 @@ class MainActivity : Activity() {
             }
             val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Tidak dapat membuat file foto.")
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: throw IllegalStateException("Tidak dapat menyimpan foto.")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val complete = ContentValues().apply {
-                    put(MediaStore.Images.Media.IS_PENDING, 0)
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("Tidak dapat menyimpan foto.")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val complete = ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }
+                    contentResolver.update(uri, complete, null, null)
                 }
-                contentResolver.update(uri, complete, null, null)
+                runOnUiThread {
+                    Toast.makeText(this, "Foto tersimpan di DCIM/iOCam.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (writeError: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw writeError
             }
         } catch (error: Exception) {
             runOnUiThread {
