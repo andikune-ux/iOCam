@@ -518,6 +518,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleBurstMode() {
+        if (livePhotoEnabled) {
+            Toast.makeText(this, "Matikan Live Photo sebelum memakai Burst.", Toast.LENGTH_SHORT).show()
+            return
+        }
         burstModeEnabled = !burstModeEnabled
         refreshQuickControls()
         Toast.makeText(
