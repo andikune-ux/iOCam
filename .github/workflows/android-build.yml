@@ -37,19 +37,17 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Restore the existing iOCam signing certificate
+      - name: Verify stable iOCam signing certificate
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          curl --fail --location --silent --show-error \
-            https://raw.githubusercontent.com/andikune-ux/NSiO/main/debug.keystore \
-            --output "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -alias androiddebugkey >/dev/null
-          echo "Existing iOCam signing certificate verified"
+          test -s signing/iocam-release.keystore.base64
+          base64 --decode signing/iocam-release.keystore.base64 > "$RUNNER_TEMP/iocam-signing.keystore"
+          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \
+            -storepass android -alias androiddebugkey
+          rm -f "$RUNNER_TEMP/iocam-signing.keystore"
 
-      - name: Build signed APK
+      - name: Build signed debug APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
       - name: Verify APK signature and package
@@ -57,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams'"
           sha256sum "$APK"
 
