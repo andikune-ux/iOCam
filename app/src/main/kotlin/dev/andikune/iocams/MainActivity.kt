@@ -609,6 +609,10 @@ class MainActivity : AppCompatActivity() {
         val file = File(cacheDir, "iocam_live_" + System.currentTimeMillis() + ".mp4")
         lateinit var recorder: LivePhotoRecorder
         recorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
+            onPostrollComplete = {
+                captureSession?.close()
+                captureSession = null
+            },
             onComplete = { clip -> runOnUiThread {
                 saveVideo(clip)
                 if (livePhotoEnabled && livePhotoRecorder === recorder && !isFinishing && !isDestroyed) {
