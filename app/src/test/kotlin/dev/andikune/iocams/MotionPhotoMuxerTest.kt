@@ -37,8 +37,11 @@ class MotionPhotoMuxerTest {
             assertTrue(xmp.contains("Camera:MotionPhotoPresentationTimestampUs=\"750000\""))
             assertTrue(xmp.contains("Item:Length=\"16\""))
             assertEquals(2, Regex("<rdf:li ").findAll(xmp).count())
+            // The original JPEG APP0 segment must remain intact before its EOI marker.
             assertEquals(0xFF.toByte(), bytes[xmpEnd])
-            assertEquals(0xD9.toByte(), bytes[xmpEnd + 1])
+            assertEquals(0xE0.toByte(), bytes[xmpEnd + 1])
+            assertEquals(0xFF.toByte(), bytes[xmpEnd + 4])
+            assertEquals(0xD9.toByte(), bytes[xmpEnd + 5])
             assertArrayEquals(mp4, bytes.copyOfRange(bytes.size - mp4.size, bytes.size))
         } finally {
             dir.deleteRecursively()
