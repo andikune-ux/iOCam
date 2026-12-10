@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layout xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <data>
-        <variable name="viewModel" type="dev.andikune.iocams.model.PostProcessViewModel"/>
-    </data>
-
-    <LinearLayout
+<LinearLayout
+        xmlns:android="http://schemas.android.com/apk/res/android"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -53,7 +48,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.shadows}"/>
+                    android:progress="50"/>
 
             </LinearLayout>
 
@@ -83,7 +78,7 @@
                     android:max="32"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.exposure}" />
+                    android:progress="16" />
 
             </LinearLayout>
 
@@ -113,7 +108,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.contrast}" />
+                    android:progress="50" />
             </LinearLayout>
 
             <TextView
@@ -142,7 +137,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.whitePoint}"/>
+                    android:progress="50"/>
 
             </LinearLayout>
 
@@ -172,7 +167,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.blacks}" />
+                    android:progress="50" />
 
             </LinearLayout>
 
@@ -221,7 +216,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.saturation}" />
+                    android:progress="50" />
             </LinearLayout>
 
             <TextView
@@ -250,7 +245,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.greens}" />
+                    android:progress="50" />
             </LinearLayout>
 
             <TextView
@@ -279,7 +274,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.blues}" />
+                    android:progress="50" />
             </LinearLayout>
 
         </LinearLayout>
@@ -327,7 +322,7 @@
                     android:max="6000"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.temperature}" />
+                    android:progress="3000" />
 
             </LinearLayout>
 
@@ -363,7 +358,7 @@
                     android:max="300"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.tint}" />
+                    android:progress="50" />
 
             </LinearLayout>
 
@@ -426,7 +421,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.sharpness}" />
+                    android:progress="50" />
             </LinearLayout>
 
             <TextView
@@ -455,7 +450,7 @@
                     android:max="100"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.detail}" />
+                    android:progress="50" />
             </LinearLayout>
 
         </LinearLayout>
@@ -503,7 +498,7 @@
                     android:max="15"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.numMergeImages}" />
+                    android:progress="4" />
             </LinearLayout>
 
             <TextView
@@ -532,7 +527,7 @@
                     android:max="2"
                     android:paddingTop="@dimen/seekBarPadding"
                     android:paddingBottom="@dimen/seekBarPadding"
-                    android:progress="@={viewModel.spatialDenoiseAggressiveness}" />
+                    android:progress="1" />
             </LinearLayout>
 
         </LinearLayout>
@@ -630,11 +625,11 @@
                     android:layout_marginTop="@dimen/preview_settings_margin"
                     android:layout_marginBottom="@dimen/preview_settings_margin"
                     android:text="Save DNG"
-                    android:checked="@={viewModel.saveDng}"/>
+                    android:checked="false"/>
 
             </LinearLayout>
 
             </LinearLayout>
 
         </LinearLayout>
-</layout>
+
