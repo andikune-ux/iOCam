@@ -117,7 +117,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         section("FITUR LANJUTAN")
         card {
-            info("RAW/DNG, HDR komputasional, Night Mode multi-frame, burst, dan pemrosesan warna lanjutan belum didukung oleh mesin kamera saat ini.")
+            info("Mode malam memakai scene mode Camera2 bawaan perangkat jika tersedia; hasilnya bergantung pada vendor kamera dan bukan night stacking multi-frame. Burst mengambil 5 foto berurutan. HDR komputasional, RAW/DNG, panorama stitching, portrait segmentation, video, slow motion, dan Live Photo belum diimplementasikan.")
         }
         section("TENTANG iOCam")
         card {
