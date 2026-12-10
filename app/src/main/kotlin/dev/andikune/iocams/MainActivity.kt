@@ -52,6 +52,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var capturePreview: ImageView
     private lateinit var flashButton: TextView
     private lateinit var cameraGrid: View
+    private lateinit var timerQuickButton: TextView
+    private lateinit var resolutionQuickButton: TextView
+    private lateinit var gridQuickButton: TextView
+    private var lastConfiguredResolution: String? = null
     private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
     private val timerHandler = Handler()
 
@@ -98,12 +102,22 @@ class MainActivity : AppCompatActivity() {
         capturePreview = findViewById(R.id.capturePreview)
         flashButton = findViewById(R.id.flashBtn)
         cameraGrid = findViewById(R.id.cameraGrid)
+        timerQuickButton = findViewById(R.id.timerQuickBtn)
+        resolutionQuickButton = findViewById(R.id.resolutionQuickBtn)
+        gridQuickButton = findViewById(R.id.gridQuickBtn)
         findViewById<View>(R.id.settingsBtn).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         applyDisplaySettings()
 
         captureButton.setOnClickListener { capturePhoto() }
         switchCameraButton.setOnClickListener { switchCamera() }
         flashButton.setOnClickListener { toggleTorch() }
+        timerQuickButton.setOnClickListener { cycleTimerSetting() }
+        resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
+        gridQuickButton.setOnClickListener {
+            val enabled = !settings.getBoolean(CameraSettings.GRID, true)
+            settings.edit().putBoolean(CameraSettings.GRID, enabled).apply()
+            applyDisplaySettings()
+        }
         capturePreview.visibility = View.GONE
         capturePreview.setOnClickListener { openLastPhoto() }
 
@@ -133,6 +147,10 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         startBackgroundThread()
         applyDisplaySettings()
+        val selectedResolution = settings.getString(CameraSettings.RESOLUTION, "max")
+        if (lastConfiguredResolution != null && lastConfiguredResolution != selectedResolution) {
+            closeCamera()
+        }
         if (::previewView.isInitialized && previewView.isAvailable && hasCameraPermission()) {
             openCamera()
         }
@@ -280,7 +298,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)
-        val pixelLimit = when (settings.getString(CameraSettings.RESOLUTION, "max")) {
+        val selectedResolution = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
+        lastConfiguredResolution = selectedResolution
+        val pixelLimit = when (selectedResolution) {
             "12" -> 12_000_000L
             "8" -> 8_000_000L
             "5" -> 5_000_000L
@@ -358,6 +378,7 @@ class MainActivity : AppCompatActivity() {
         if (!flashAvailable) return
         torchEnabled = !torchEnabled
         flashButton.text = if (torchEnabled) "FLASH ON" else "FLASH OFF"
+        refreshQuickControls()
         val session = captureSession ?: return
         val request = previewBuilder ?: return
         try {
@@ -554,9 +575,52 @@ class MainActivity : AppCompatActivity() {
         previewView.setTransform(matrix)
     }
 
+    private fun cycleTimerSetting() {
+        val values = listOf("0", "3", "5", "10")
+        val current = settings.getString(CameraSettings.TIMER, "0") ?: "0"
+        val next = values[(values.indexOf(current).coerceAtLeast(0) + 1) % values.size]
+        settings.edit().putString(CameraSettings.TIMER, next).apply()
+        refreshQuickControls()
+        Toast.makeText(this, if (next == "0") "Timer dimatikan" else "Timer $next detik", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun cycleResolutionSetting() {
+        val values = listOf("max", "12", "8", "5")
+        val current = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
+        val next = values[(values.indexOf(current).coerceAtLeast(0) + 1) % values.size]
+        settings.edit().putString(CameraSettings.RESOLUTION, next).apply()
+        refreshQuickControls()
+        closeCamera()
+        if (previewView.isAvailable && hasCameraPermission()) openCamera()
+        Toast.makeText(this, "Resolusi: ${resolutionShortLabel(next)}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun resolutionShortLabel(value: String): String = when (value) {
+        "12" -> "12 MP"
+        "8" -> "8 MP"
+        "5" -> "5 MP"
+        else -> "MAX"
+    }
+
+    private fun refreshQuickControls() {
+        if (!::timerQuickButton.isInitialized) return
+        val seconds = settings.getString(CameraSettings.TIMER, "0") ?: "0"
+        timerQuickButton.text = if (seconds == "0") "TIMER OFF" else "TIMER ${seconds}s"
+        val resolution = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
+        resolutionQuickButton.text = resolutionShortLabel(resolution)
+        val gridEnabled = settings.getBoolean(CameraSettings.GRID, true)
+        gridQuickButton.text = if (gridEnabled) "GRID ON" else "GRID OFF"
+        gridQuickButton.setBackgroundResource(if (gridEnabled) R.drawable.bg_control_pill_active else R.drawable.bg_control_pill)
+        gridQuickButton.setTextColor(if (gridEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        flashButton.text = if (torchEnabled) "FLASH ON" else "FLASH OFF"
+        flashButton.setBackgroundResource(if (torchEnabled) R.drawable.bg_control_pill_active else R.drawable.bg_control_pill)
+    }
+
     private fun applyDisplaySettings() {
         if (!::cameraGrid.isInitialized) return
-        cameraGrid.visibility = if (settings.getBoolean(CameraSettings.GRID, true)) View.VISIBLE else View.GONE
+        val gridEnabled = settings.getBoolean(CameraSettings.GRID, true)
+        cameraGrid.visibility = if (gridEnabled) View.VISIBLE else View.GONE
+        refreshQuickControls()
         if (settings.getBoolean(CameraSettings.KEEP_SCREEN, true)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
