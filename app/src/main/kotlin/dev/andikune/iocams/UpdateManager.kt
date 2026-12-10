@@ -87,7 +87,7 @@ object UpdateManager {
                     }
                 }
             } catch (error: Exception) {
-                appContext.mainExecutor.execute {
+                mainHandler.post {
                     AlertDialog.Builder(context)
                         .setTitle("Pemeriksaan update gagal")
                         .setMessage(error.message ?: "Tidak dapat menghubungi GitHub. Periksa koneksi internet.")
