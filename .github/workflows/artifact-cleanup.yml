@@ -1,6 +1,8 @@
 name: iOCam Artifact Cleanup
 
 on:
+  push:
+    branches: [main]
   workflow_run:
     workflows: ["iOCam Android Build"]
     types: [completed]
