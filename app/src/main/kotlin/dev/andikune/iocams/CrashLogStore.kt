@@ -1,6 +1,9 @@
 package dev.andikune.iocams
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,9 +13,12 @@ import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 
-class IocamApplication : Application() {
+class IocamApplication : Application(), Application.ActivityLifecycleCallbacks {
+    private val crashDialogShown = AtomicBoolean(false)
+
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -23,6 +29,19 @@ class IocamApplication : Application() {
             previous?.uncaughtException(thread, error)
         }
     }
+
+    override fun onActivityResumed(activity: Activity) {
+        if (crashDialogShown.compareAndSet(false, true)) {
+            activity.window.decorView.post { CrashLogStore.showIfPresent(activity) }
+        }
+    }
+
+    override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+    override fun onActivityStarted(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+    override fun onActivityDestroyed(activity: Activity) = Unit
 }
 
 object CrashLogStore {
@@ -39,7 +58,7 @@ object CrashLogStore {
             appendLine("iOCam crash report")
             appendLine("Waktu: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
             appendLine("Thread: ${thread.name}")
-            appendLine("Versi: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Package: ${context.packageName}")
             appendLine()
             append(writer.toString().take(256_000))
         }
