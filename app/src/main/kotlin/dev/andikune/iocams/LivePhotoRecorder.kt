@@ -24,7 +24,7 @@ class LivePhotoRecorder(
     private val orientation: Int,
     private val outputFile: File,
     private val onPostrollComplete: () -> Unit = {},
-    private val onComplete: (File) -> Unit,
+    private val onComplete: (File, Long) -> Unit,
     private val onError: (String) -> Unit
 ) {
     private data class Sample(
@@ -263,6 +263,7 @@ class LivePhotoRecorder(
             val firstVideo = keyframes.maxByOrNull { it.ptsUs } ?: video.firstOrNull { it.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 }
                 ?: throw IllegalStateException("Frame video kunci tidak tersedia")
             val startUs = firstVideo.ptsUs
+            val presentationTimestampUs = (shutterPtsUs - startUs).coerceAtLeast(0L)
             val endUs = shutterPtsUs + POSTROLL_US
             val selectedVideo = video.filter { it.ptsUs in startUs..endUs }
             val selectedAudio = audio.filter { it.ptsUs in startUs..endUs }
@@ -289,7 +290,7 @@ class LivePhotoRecorder(
                 muxer.release()
             }
             releaseCodecs()
-            onComplete(outputFile)
+            onComplete(outputFile, presentationTimestampUs)
         } catch (e: Exception) {
             releaseCodecs()
             fail(e.message ?: "Pembuatan Live Photo gagal")
