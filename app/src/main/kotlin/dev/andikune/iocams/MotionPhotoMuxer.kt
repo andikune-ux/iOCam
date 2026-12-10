@@ -21,7 +21,15 @@ object MotionPhotoMuxer {
         require(jpeg.size >= 4 && jpeg[0] == 0xFF.toByte() && jpeg[1] == 0xD8.toByte()) {
             "Data foto bukan JPEG yang valid"
         }
-        require(videoFile.isFile && videoFile.length() > 0L) { "Klip Motion Photo tidak tersedia" }
+        require(videoFile.isFile && videoFile.length() >= 12L) { "Klip Motion Photo tidak tersedia" }
+        FileInputStream(videoFile).use { input ->
+            val header = ByteArray(8)
+            require(input.read(header) == header.size &&
+                header.copyOfRange(4, 8).contentEquals("ftyp".toByteArray(Charsets.US_ASCII))) {
+                "Klip Motion Photo bukan kontainer MP4 yang valid"
+            }
+        }
+        require(presentationTimestampUs >= 0L) { "Timestamp Motion Photo tidak valid" }
         val jpegEnd = findJpegEnd(jpeg)
         val videoLength = videoFile.length()
         val xml = buildXmp(videoLength, presentationTimestampUs).toByteArray(Charsets.UTF_8)
