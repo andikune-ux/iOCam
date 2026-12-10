@@ -7,7 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
-import android.os.Looper\nimport android.os.Environment
+import android.os.Looper
+import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -122,7 +123,10 @@ object UpdateManager {
     private fun downloadAndInstall(context: Context, url: String) {
         Toast.makeText(context, "Mengunduh pembaruan…", Toast.LENGTH_LONG).show()
         executor.execute {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {\n                throw IllegalStateException("Aktifkan izin Akses semua file untuk menyimpan APK di Penyimpanan Internal/iOCam/Pembaruan Aplikasi.")\n            }\n            val folder = IocamStorage.updateDirectory()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                throw IllegalStateException("Aktifkan izin Akses semua file untuk menyimpan APK di Penyimpanan Internal/iOCam/Pembaruan Aplikasi.")
+            }
+            val folder = IocamStorage.updateDirectory()
             val apk = File(folder, APK_ASSET)
             val partFile = File(folder, "$APK_ASSET.part")
             try {
