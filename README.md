@@ -19,3 +19,13 @@ iOCam is a lightweight Android camera application built from a clean foundation.
 - Application ID and namespace: `dev.andikune.iocams`.
 
 The interface is a lightweight first version. Advanced camera controls and visual refinements will be added after the standard camera foundation is verified on devices.
+
+## Build
+
+Build a debug APK with:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The GitHub Actions workflow installs the Android SDK platform and build tools directly with `sdkmanager`, then uploads the debug APK as the `iOCam-debug` artifact.
