@@ -99,9 +99,9 @@ class LivePhotoRecorder(
         captureThread = thread(name = "iOCam-LiveAudioCapture") { captureAudio(record, audio, sampleRate) }
     }
 
-    fun markShutter() {
+    fun markShutter(sensorTimestampNs: Long = System.nanoTime()) {
         if (!shutterMarked.compareAndSet(false, true)) return
-        shutterPtsUs = System.nanoTime() / 1000L
+        shutterPtsUs = sensorTimestampNs / 1000L
         thread(name = "iOCam-LivePhotoFinish") {
             try {
                 Thread.sleep(1500L)
@@ -115,15 +115,15 @@ class LivePhotoRecorder(
 
     fun abort() {
         if (!finishing.compareAndSet(false, true)) return
-        captureEnded = true
         try { audioRecord?.stop() } catch (_: Exception) { }
-        try { videoCodec?.signalEndOfInputStream() } catch (_: Exception) { }
-        try { audioCodec?.let { codec ->
-            val index = codec.dequeueInputBuffer(100_000)
-            if (index >= 0) codec.queueInputBuffer(index, 0, 0, System.nanoTime() / 1000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-        } } catch (_: Exception) { }
-        releaseCodecs()
-        outputFile.delete()
+        thread(name = "iOCam-LivePhotoAbort") {
+            try { captureThread?.join(1500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            try { videoCodec?.signalEndOfInputStream() } catch (_: Exception) { }
+            try { videoDrainThread?.join(1500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            try { audioDrainThread?.join(1500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            releaseCodecs()
+            outputFile.delete()
+        }
     }
 
     private fun captureAudio(record: AudioRecord, codec: MediaCodec, sampleRate: Int) {
@@ -155,9 +155,15 @@ class LivePhotoRecorder(
         } finally {
             captureEnded = true
             try {
-                val index = codec.dequeueInputBuffer(100_000)
-                if (index >= 0) codec.queueInputBuffer(index, 0, 0, basePtsUs + framesQueued * 1_000_000L / (sampleRate * 2L), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-            } catch (_: Exception) { }
+                var attempts = 0
+                while (attempts++ < 200) {
+                    val index = codec.dequeueInputBuffer(10_000)
+                    if (index >= 0) {
+                        codec.queueInputBuffer(index, 0, 0, basePtsUs + framesQueued * 1_000_000L / (sampleRate * 2L), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        break
+                    }
+                }
+            } catch (_: Exception) { audioEnded = true }
         }
     }
 
