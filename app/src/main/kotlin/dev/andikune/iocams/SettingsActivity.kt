@@ -117,7 +117,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         section("FITUR LANJUTAN")
         card {
-            info("Mode malam memakai scene mode Camera2 bawaan perangkat jika tersedia; hasilnya bergantung pada vendor kamera dan bukan night stacking multi-frame. Burst mengambil 5 foto berurutan. Video standar merekam MP4 H.264 dengan audio AAC. Live Photo menyimpan foto JPEG dan klip H.264/AAC dengan buffer sekitar 1,5 detik sebelum serta sesudah rana; memerlukan izin mikrofon dan dukungan kombinasi output kamera perangkat. HDR komputasional, RAW/DNG, panorama stitching, portrait segmentation, dan slow motion belum diimplementasikan.")
+            info("Mode malam memakai scene mode Camera2 bawaan perangkat jika tersedia; hasilnya bergantung pada vendor kamera dan bukan night stacking multi-frame. Burst mengambil 5 foto berurutan. Video standar merekam MP4 H.264 dengan audio AAC. Live Photo menghasilkan satu file Motion Photo JPEG dengan klip H.264/AAC yang disisipkan, buffer sekitar 1,5 detik sebelum dan sesudah rana, serta metadata Motion Photo Android 1.0. Fitur ini memerlukan izin mikrofon dan dukungan kombinasi output kamera; formatnya bukan pasangan Live Photo Apple. HDR komputasional, RAW/DNG, panorama stitching, portrait segmentation, dan slow motion belum diimplementasikan.")
         }
         section("TENTANG iOCam")
         card {
