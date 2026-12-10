@@ -71,6 +71,8 @@ object MotionPhotoMuxer {
                 <rdf:Seq>
                   <rdf:li rdf:parseType="Resource">
                     <Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary"/>
+                  </rdf:li>
+                  <rdf:li rdf:parseType="Resource">
                     <Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="$videoLength"/>
                   </rdf:li>
                 </rdf:Seq>
