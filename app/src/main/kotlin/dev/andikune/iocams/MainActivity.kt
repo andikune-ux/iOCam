@@ -2,72 +2,79 @@ package dev.andikune.iocams
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.RectF
 import android.graphics.SurfaceTexture
-import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
-import android.media.Image
+import android.hardware.camera2.TotalCaptureResult
 import android.media.ImageReader
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
-import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
-import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
-class MainActivity : Activity() {
+/**
+ * Standard JPEG camera implementation. This replaces the former JNI-backed
+ * MotionCam capture path; no native library is loaded by this Activity.
+ */
+class MainActivity : AppCompatActivity() {
     private lateinit var cameraManager: CameraManager
     private lateinit var previewView: TextureView
+    private lateinit var captureButton: ImageView
+    private lateinit var switchCameraButton: View
+    private lateinit var capturePreview: ImageView
     private lateinit var flashButton: TextView
-    private lateinit var cameraButton: TextView
+
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
-    private var previewRequest: CaptureRequest.Builder? = null
+    private var previewBuilder: CaptureRequest.Builder? = null
     private var imageReader: ImageReader? = null
     private var backgroundThread: HandlerThread? = null
     private var backgroundHandler: Handler? = null
-    private val cameraLock = Semaphore(1)
-    private var activeCameraId: String? = null
+    private var previewSurface: Surface? = null
+    private var selectedCameraId: String? = null
     private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
-    private var flashEnabled = false
     private var flashAvailable = false
+    private var torchEnabled = false
+    private var openingCamera = false
+    private var capturing = false
     private var previewWidth = 1280
-    private var previewHeight = 720
-    private var permissionRequestInProgress = false
+    private var previewHeight = 960
+    private var lastPhotoUri: Uri? = null
 
     private val surfaceListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
             openCamera()
         }
-
-        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
-
+        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = configureTransform(width, height)
         override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
-
         override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
     }
 
@@ -75,138 +82,51 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
+        setContentView(R.layout.camera_activity)
+
         cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        buildCameraUi()
-        requestCameraPermissions()
-    }
+        previewView = findViewById(R.id.rawCameraPreview)
+        captureButton = findViewById(R.id.captureBtn)
+        switchCameraButton = findViewById(R.id.switchCameraBtn)
+        capturePreview = findViewById(R.id.capturePreview)
+        flashButton = findViewById(R.id.flashBtn)
 
-    private fun buildCameraUi() {
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
+        captureButton.setOnClickListener { capturePhoto() }
+        switchCameraButton.setOnClickListener { switchCamera() }
+        flashButton.setOnClickListener { toggleTorch() }
+        capturePreview.visibility = View.GONE
+        capturePreview.setOnClickListener { openLastPhoto() }
 
-        previewView = TextureView(this)
-        root.addView(
-            previewView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
+        // Keep the original camera controls and grid, but hide modes that still
+        // depend on the removed RAW/HDR processing engine.
+        findViewById<View>(R.id.manualControlsFrame).visibility = View.GONE
+        findViewById<View>(R.id.previewAdjustments).visibility = View.GONE
+        findViewById<View>(R.id.rawEnableBtn).visibility = View.GONE
+        findViewById<View>(R.id.hdrEnableBtn).visibility = View.GONE
+        findViewById<View>(R.id.settingsBtn).visibility = View.GONE
+        findViewById<View>(R.id.nightModeBtn).visibility = View.GONE
+        findViewById<View>(R.id.burstModeBtn).visibility = View.GONE
+        findViewById<TextView>(R.id.zslModeBtn).text = getString(R.string.photo_mode)
+        findViewById<View>(R.id.preview).visibility = View.GONE
+        findViewById<View>(R.id.preview_frame).visibility = View.VISIBLE
+
         previewView.surfaceTextureListener = surfaceListener
-
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22), dp(12), dp(22), dp(12))
-            background = gradientScrim(true)
-        }
-        val brand = TextView(this).apply {
-            text = "iOCam"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            letterSpacing = 0.04f
-        }
-        topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-
-        flashButton = controlButton("FLASH OFF")
-        flashButton.setOnClickListener {
-            flashEnabled = !flashEnabled
-            updateFlashButton()
-            updatePreview()
-        }
-        topBar.addView(flashButton, LinearLayout.LayoutParams(dp(104), dp(42)))
-        root.addView(
-            topBar,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(76), Gravity.TOP)
-        )
-
-        val bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(24), dp(18), dp(24), dp(24))
-            background = gradientScrim(false)
-        }
-
-        val modeLabel = TextView(this).apply {
-            text = "FOTO"
-            textSize = 12f
-            letterSpacing = 0.16f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-        }
-        bottomBar.addView(modeLabel, LinearLayout.LayoutParams(0, dp(64), 1f))
-
-        val shutter = FrameLayout(this).apply {
-            background = circle(Color.WHITE, Color.WHITE, dp(3))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Ambil foto"
-            setOnClickListener { capturePhoto() }
-        }
-        val shutterInner = View(this).apply {
-            background = circle(Color.WHITE, Color.WHITE, 0)
-        }
-        shutter.addView(
-            shutterInner,
-            FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER)
-        )
-        bottomBar.addView(
-            shutter,
-            LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-                gravity = Gravity.CENTER
-                marginStart = dp(12)
-                marginEnd = dp(12)
-            }
-        )
-
-        cameraButton = controlButton("BALIK")
-        cameraButton.textSize = 12f
-        cameraButton.setOnClickListener { switchCamera() }
-        bottomBar.addView(cameraButton, LinearLayout.LayoutParams(0, dp(64), 1f))
-
-        root.addView(
-            bottomBar,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(142), Gravity.BOTTOM)
-        )
-        setContentView(root)
+        requestCameraPermission()
     }
 
-    private fun controlButton(label: String): TextView {
-        return TextView(this).apply {
-            text = label
-            textSize = 11f
-            letterSpacing = 0.05f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = roundedPanel()
-            isClickable = true
-            isFocusable = true
+    override fun onResume() {
+        super.onResume()
+        startBackgroundThread()
+        if (::previewView.isInitialized && previewView.isAvailable && hasCameraPermission()) {
+            openCamera()
         }
     }
 
-    private fun roundedPanel(): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(24).toFloat()
-            setColor(0x55202020)
-            setStroke(dp(1), 0x66FFFFFF)
-        }
-
-    private fun circle(fill: Int, stroke: Int, strokeWidth: Int): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(fill)
-            if (strokeWidth > 0) setStroke(strokeWidth, stroke)
-        }
-
-    private fun gradientScrim(top: Boolean): GradientDrawable =
-        GradientDrawable(
-            if (top) GradientDrawable.Orientation.TOP_BOTTOM else GradientDrawable.Orientation.BOTTOM_TOP,
-            intArrayOf(0xCC000000.toInt(), 0x00000000)
-        )
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    override fun onPause() {
+        closeCamera()
+        stopBackgroundThread()
+        super.onPause()
+    }
 
     private fun hideSystemUi() {
         @Suppress("DEPRECATION")
@@ -218,18 +138,41 @@ class MainActivity : Activity() {
             )
     }
 
-    private fun requestCameraPermissions() {
+    private fun startBackgroundThread() {
+        if (backgroundThread != null) return
+        backgroundThread = HandlerThread("iOCam-Camera").also {
+            it.start()
+            backgroundHandler = Handler(it.looper)
+        }
+    }
+
+    private fun stopBackgroundThread() {
+        val thread = backgroundThread ?: return
+        thread.quitSafely()
+        try {
+            thread.join()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        backgroundThread = null
+        backgroundHandler = null
+    }
+
+    private fun hasCameraPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun requestCameraPermission() {
         val permissions = mutableListOf(Manifest.permission.CAMERA)
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             permissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
         val missing = permissions.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
             if (previewView.isAvailable) openCamera()
-        } else if (!permissionRequestInProgress) {
-            permissionRequestInProgress = true
+        } else {
             requestPermissions(missing.toTypedArray(), REQUEST_CAMERA)
         }
     }
@@ -240,223 +183,200 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        permissionRequestInProgress = false
-        if (requestCode == REQUEST_CAMERA) {
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-                if (previewView.isAvailable) openCamera()
-            } else {
-                Toast.makeText(this, "Izin kamera diperlukan untuk mengambil foto.", Toast.LENGTH_LONG).show()
-            }
+        if (requestCode != REQUEST_CAMERA) return
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (previewView.isAvailable) openCamera()
+        } else {
+            Toast.makeText(this, "Izin kamera diperlukan untuk menggunakan iOCam.", Toast.LENGTH_LONG).show()
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        startBackgroundThread()
-        if (::previewView.isInitialized && previewView.isAvailable) {
-            requestCameraPermissions()
-        }
-    }
-
-    override fun onPause() {
-        closeCamera()
-        stopBackgroundThread()
-        super.onPause()
-    }
-
-    private fun startBackgroundThread() {
-        if (backgroundThread != null) return
-        backgroundThread = HandlerThread("iOCam-Camera").also {
-            it.start()
-            backgroundHandler = Handler(it.looper)
-        }
-    }
-
-    private fun stopBackgroundThread() {
-        backgroundThread?.quitSafely()
-        try {
-            backgroundThread?.join()
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-        backgroundThread = null
-        backgroundHandler = null
     }
 
     @SuppressLint("MissingPermission")
     private fun openCamera() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+        if (isFinishing || !hasCameraPermission() || cameraDevice != null || openingCamera) return
         val handler = backgroundHandler ?: return
         try {
-            if (!cameraLock.tryAcquire(2500, TimeUnit.MILLISECONDS)) {
-                throw RuntimeException("Timeout saat membuka kamera.")
-            }
-            val selectedId = cameraManager.cameraIdList.firstOrNull { id ->
-                cameraManager.getCameraCharacteristics(id)
-                    .get(CameraCharacteristics.LENS_FACING) == lensFacing
-            } ?: cameraManager.cameraIdList.firstOrNull()
-
-            if (selectedId == null) {
-                cameraLock.release()
-                Toast.makeText(this, "Kamera tidak ditemukan.", Toast.LENGTH_SHORT).show()
+            val cameraId = findCameraId(lensFacing) ?: run {
+                Toast.makeText(this, "Kamera tidak tersedia.", Toast.LENGTH_LONG).show()
                 return
             }
-            activeCameraId = selectedId
-            val characteristics = cameraManager.getCameraCharacteristics(selectedId)
+            selectedCameraId = cameraId
+            val characteristics = cameraManager.getCameraCharacteristics(cameraId)
             flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            val sizes = map?.getOutputSizes(SurfaceTexture::class.java)
-            val chosen = sizes
-                ?.filter { it.width <= 1920 && it.height <= 1080 }
-                ?.maxByOrNull { it.width * it.height }
-                ?: sizes?.maxByOrNull { it.width * it.height }
-            if (chosen != null) {
-                previewWidth = chosen.width
-                previewHeight = chosen.height
-            }
-
-            val jpegSizes = map?.getOutputSizes(android.graphics.ImageFormat.JPEG)
-            val jpegSize = jpegSizes?.maxByOrNull { it.width * it.height }
-                ?: android.util.Size(1920, 1080)
-            imageReader?.close()
-            imageReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, android.graphics.ImageFormat.JPEG, 2).apply {
-                setOnImageAvailableListener({ reader -> saveImage(reader.acquireLatestImage()) }, handler)
-            }
-
-            cameraManager.openCamera(selectedId, object : CameraDevice.StateCallback() {
+            flashButton.visibility = if (flashAvailable) View.VISIBLE else View.GONE
+            chooseOutputSizes(characteristics)
+            openingCamera = true
+            cameraManager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
-                    cameraLock.release()
+                    openingCamera = false
+                    if (selectedCameraId != cameraId || isFinishing) {
+                        camera.close()
+                        return
+                    }
                     cameraDevice = camera
                     createPreviewSession()
-                    updateFlashButton()
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
-                    cameraLock.release()
+                    openingCamera = false
                     camera.close()
-                    cameraDevice = null
+                    if (cameraDevice === camera) cameraDevice = null
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
-                    cameraLock.release()
+                    openingCamera = false
                     camera.close()
-                    cameraDevice = null
+                    if (cameraDevice === camera) cameraDevice = null
                     runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Kamera gagal dibuka ($error).", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "Kamera gagal dibuka ($error).", Toast.LENGTH_LONG).show()
                     }
                 }
             }, handler)
-        } catch (error: Exception) {
-            if (cameraLock.availablePermits() == 0) cameraLock.release()
-            Toast.makeText(this, error.message ?: "Tidak dapat membuka kamera.", Toast.LENGTH_SHORT).show()
+        } catch (error: CameraAccessException) {
+            openingCamera = false
+            Toast.makeText(this, "Tidak dapat mengakses kamera: ${error.message}", Toast.LENGTH_LONG).show()
+        } catch (error: SecurityException) {
+            openingCamera = false
+            Toast.makeText(this, "Izin kamera belum diberikan.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun findCameraId(facing: Int): String? {
+        for (id in cameraManager.cameraIdList) {
+            val info = cameraManager.getCameraCharacteristics(id)
+            if (info.get(CameraCharacteristics.LENS_FACING) == facing) return id
+        }
+        return cameraManager.cameraIdList.firstOrNull()
+    }
+
+    private fun chooseOutputSizes(characteristics: CameraCharacteristics) {
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return
+        val previews = map.getOutputSizes(SurfaceTexture::class.java)
+        val preview = previews
+            .filter { it.width > 0 && it.height > 0 }
+            .minByOrNull { size ->
+                val ratioPenalty = abs(size.width.toFloat() / size.height - 4f / 3f) * 10000
+                ratioPenalty + abs(size.width - 1280) + abs(size.height - 960)
+            }
+        if (preview != null) {
+            previewWidth = preview.width
+            previewHeight = preview.height
+        }
+
+        val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)
+        val jpeg = jpegSizes
+            .filter { it.width.toLong() * it.height.toLong() <= MAX_JPEG_PIXELS }
+            .maxByOrNull { it.width.toLong() * it.height.toLong() }
+            ?: jpegSizes.minByOrNull { it.width.toLong() * it.height.toLong() }
+        val output = jpeg ?: return
+        imageReader?.close()
+        imageReader = ImageReader.newInstance(output.width, output.height, ImageFormat.JPEG, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source ->
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val buffer = image.planes[0].buffer
+                    val bytes = ByteArray(buffer.remaining())
+                    buffer.get(bytes)
+                    savePhoto(bytes)
+                } finally {
+                    image.close()
+                }
+            }, backgroundHandler)
         }
     }
 
     private fun createPreviewSession() {
         val camera = cameraDevice ?: return
         val texture = previewView.surfaceTexture ?: return
-        val reader = imageReader ?: return
-        texture.setDefaultBufferSize(previewWidth, previewHeight)
-        val previewSurface = Surface(texture)
+        val readerSurface = imageReader?.surface ?: return
         try {
-            val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                addTarget(previewSurface)
+            texture.setDefaultBufferSize(previewWidth, previewHeight)
+            configureTransform(previewView.width, previewView.height)
+            val surface = Surface(texture)
+            previewSurface = surface
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(surface)
                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
-            previewRequest = builder
+            previewBuilder = request
             camera.createCaptureSession(
-                listOf(previewSurface, reader.surface),
+                listOf(surface, readerSurface),
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
-                        if (cameraDevice == null) return
+                        if (cameraDevice !== camera) {
+                            session.close()
+                            return
+                        }
                         captureSession = session
-                        updatePreview()
+                        try {
+                            session.setRepeatingRequest(request.build(), null, backgroundHandler)
+                        } catch (error: CameraAccessException) {
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, "Preview kamera gagal dimulai.", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
+                        session.close()
                         runOnUiThread {
-                            Toast.makeText(this@MainActivity, "Gagal menyiapkan preview kamera.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, "Konfigurasi preview kamera gagal.", Toast.LENGTH_LONG).show()
                         }
                     }
                 },
                 backgroundHandler
             )
         } catch (error: CameraAccessException) {
-            Toast.makeText(this, "Preview kamera tidak dapat dimulai.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Gagal menyiapkan preview: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun updatePreview() {
+    private fun toggleTorch() {
+        if (!flashAvailable) return
+        torchEnabled = !torchEnabled
+        flashButton.text = if (torchEnabled) "FLASH ON" else "FLASH OFF"
         val session = captureSession ?: return
-        val builder = previewRequest ?: return
+        val request = previewBuilder ?: return
         try {
-            builder.set(
+            request.set(
                 CaptureRequest.FLASH_MODE,
-                if (flashEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH
-                else CaptureRequest.FLASH_MODE_OFF
+                if (torchEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF
             )
-            session.setRepeatingRequest(builder.build(), null, backgroundHandler)
-        } catch (_: CameraAccessException) {
-            // The session may be closing while the activity is leaving the screen.
+            session.setRepeatingRequest(request.build(), null, backgroundHandler)
+        } catch (error: CameraAccessException) {
+            Toast.makeText(this, "Flash tidak dapat diubah.", Toast.LENGTH_SHORT).show()
         }
-    }
-
-    private fun updateFlashButton() {
-        runOnUiThread {
-            flashButton.text = when {
-                !flashAvailable -> "FLASH —"
-                flashEnabled -> "FLASH ON"
-                else -> "FLASH OFF"
-            }
-            flashButton.alpha = if (flashAvailable) 1f else 0.55f
-        }
-    }
-
-    private fun switchCamera() {
-        if (cameraManager.cameraIdList.size < 2) {
-            Toast.makeText(this, "Perangkat hanya memiliki satu kamera.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        lensFacing = if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
-            CameraCharacteristics.LENS_FACING_FRONT
-        } else {
-            CameraCharacteristics.LENS_FACING_BACK
-        }
-        flashEnabled = false
-        closeCamera()
-        updateFlashButton()
-        openCamera()
     }
 
     private fun capturePhoto() {
-        val camera = cameraDevice ?: return
+        val camera = cameraDevice ?: run {
+            Toast.makeText(this, "Kamera belum siap.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val session = captureSession ?: return
-        val reader = imageReader ?: return
+        val readerSurface = imageReader?.surface ?: return
+        if (capturing) return
         try {
-            val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-                addTarget(reader.surface)
+            capturing = true
+            captureButton.isEnabled = false
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                addTarget(readerSurface)
                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                // Keep the torch mode consistent between preview and still capture.
-                set(CaptureRequest.FLASH_MODE, if (flashEnabled && flashAvailable) {
-                    CaptureRequest.FLASH_MODE_TORCH
-                } else {
-                    CaptureRequest.FLASH_MODE_OFF
-                })
-                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                 set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
+                set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
-            session.capture(builder.build(), object : CameraCaptureSession.CaptureCallback() {
+            session.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(
                     session: CameraCaptureSession,
                     request: CaptureRequest,
-                    result: android.hardware.camera2.TotalCaptureResult
+                    result: TotalCaptureResult
                 ) {
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Foto diambil.", Toast.LENGTH_SHORT).show()
-                    }
+                    try {
+                        previewBuilder?.let { session.setRepeatingRequest(it.build(), null, backgroundHandler) }
+                    } catch (_: CameraAccessException) { }
                 }
 
                 override fun onCaptureFailed(
@@ -464,100 +384,158 @@ class MainActivity : Activity() {
                     request: CaptureRequest,
                     failure: android.hardware.camera2.CaptureFailure
                 ) {
+                    resetCaptureButton()
                     runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Gagal mengambil foto.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "Pengambilan foto gagal.", Toast.LENGTH_LONG).show()
                     }
                 }
             }, backgroundHandler)
-        } catch (_: CameraAccessException) {
-            Toast.makeText(this, "Kamera sedang tidak siap.", Toast.LENGTH_SHORT).show()
+        } catch (error: CameraAccessException) {
+            resetCaptureButton()
+            Toast.makeText(this, "Gagal mengambil foto: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun jpegOrientation(): Int {
-        val characteristics = activeCameraId?.let { cameraManager.getCameraCharacteristics(it) }
-        val sensor = characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-        val rotation = when (windowManager.defaultDisplay.rotation) {
+        val id = selectedCameraId ?: return 0
+        val sensor = cameraManager.getCameraCharacteristics(id)
+            .get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+        val rotation = windowManager.defaultDisplay.rotation
+        val degrees = when (rotation) {
             Surface.ROTATION_90 -> 90
             Surface.ROTATION_180 -> 180
             Surface.ROTATION_270 -> 270
             else -> 0
         }
         return if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
-            (sensor + rotation) % 360
+            (sensor - degrees + 360) % 360
         } else {
-            (sensor - rotation + 360) % 360
+            (sensor + degrees) % 360
         }
     }
 
-    private fun saveImage(image: Image?) {
-        if (image == null) return
-        val bytes = try {
-            val buffer = image.planes[0].buffer
-            ByteArray(buffer.remaining()).also { buffer.get(it) }
-        } finally {
-            image.close()
-        }
+    private fun savePhoto(bytes: ByteArray) {
+        var uri: Uri? = null
         try {
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val name = "iOCam_$timestamp.jpg"
             val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "iOCam_$timestamp.jpg")
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/iOCam")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 } else {
                     val directory = File(
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
                         "iOCam"
                     )
-                    if (!directory.exists()) directory.mkdirs()
-                    put(MediaStore.Images.Media.DATA, File(directory, "iOCam_$timestamp.jpg").absolutePath)
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw IllegalStateException("Folder DCIM/iOCam tidak dapat dibuat.")
+                    }
+                    put(MediaStore.Images.Media.DATA, File(directory, name).absolutePath)
                 }
             }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            val savedUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Tidak dapat membuat file foto.")
-            try {
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("Tidak dapat menyimpan foto.")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val complete = ContentValues().apply {
-                        put(MediaStore.Images.Media.IS_PENDING, 0)
-                    }
-                    contentResolver.update(uri, complete, null, null)
-                }
-                runOnUiThread {
-                    Toast.makeText(this, "Foto tersimpan di DCIM/iOCam.", Toast.LENGTH_SHORT).show()
-                }
-            } catch (writeError: Exception) {
-                contentResolver.delete(uri, null, null)
-                throw writeError
+            uri = savedUri
+            contentResolver.openOutputStream(savedUri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Tidak dapat menulis file foto.")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                contentResolver.update(savedUri, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            }
+            runOnUiThread {
+                lastPhotoUri = savedUri
+                capturePreview.setImageURI(savedUri)
+                capturePreview.visibility = View.VISIBLE
+                Toast.makeText(this, "Foto tersimpan di DCIM/iOCam.", Toast.LENGTH_SHORT).show()
+                resetCaptureButton()
             }
         } catch (error: Exception) {
+            uri?.let { contentResolver.delete(it, null, null) }
             runOnUiThread {
-                Toast.makeText(this, "Gagal menyimpan foto: " + (error.message ?: "error"), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Gagal menyimpan foto: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+                resetCaptureButton()
             }
         }
+    }
+
+    private fun resetCaptureButton() {
+        runOnUiThread {
+            capturing = false
+            captureButton.isEnabled = true
+        }
+    }
+
+    private fun openLastPhoto() {
+        val uri = lastPhotoUri ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "image/jpeg")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (_: Exception) {
+            Toast.makeText(this, "Tidak ada aplikasi untuk membuka foto.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun switchCamera() {
+        lensFacing = if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+            CameraCharacteristics.LENS_FACING_FRONT
+        } else {
+            CameraCharacteristics.LENS_FACING_BACK
+        }
+        closeCamera()
+        if (previewView.isAvailable) openCamera()
+    }
+
+    private fun configureTransform(viewWidth: Int, viewHeight: Int) {
+        if (viewWidth == 0 || viewHeight == 0 || !::previewView.isInitialized) return
+        val rotation = windowManager.defaultDisplay.rotation
+        val matrix = Matrix()
+        val viewRect = RectF(0f, 0f, viewWidth.toFloat(), viewHeight.toFloat())
+        val bufferRect = RectF(0f, 0f, previewHeight.toFloat(), previewWidth.toFloat())
+        val centerX = viewRect.centerX()
+        val centerY = viewRect.centerY()
+        if (rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270) {
+            bufferRect.offset(centerX - bufferRect.centerX(), centerY - bufferRect.centerY())
+            matrix.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL)
+            val scale = maxOf(
+                viewHeight.toFloat() / previewHeight,
+                viewWidth.toFloat() / previewWidth
+            )
+            matrix.postScale(scale, scale, centerX, centerY)
+            matrix.postRotate(90f * (rotation - 2), centerX, centerY)
+        } else if (rotation == Surface.ROTATION_180) {
+            matrix.postRotate(180f, centerX, centerY)
+        }
+        previewView.setTransform(matrix)
     }
 
     private fun closeCamera() {
-        try {
-            cameraLock.acquire()
-            captureSession?.close()
-            captureSession = null
-            cameraDevice?.close()
-            cameraDevice = null
-            imageReader?.close()
-            imageReader = null
-            previewRequest = null
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        } finally {
-            if (cameraLock.availablePermits() == 0) cameraLock.release()
-        }
+        captureSession?.close()
+        captureSession = null
+        cameraDevice?.close()
+        cameraDevice = null
+        imageReader?.close()
+        imageReader = null
+        previewSurface?.release()
+        previewSurface = null
+        previewBuilder = null
+        openingCamera = false
+        capturing = false
+    }
+
+    override fun onDestroy() {
+        closeCamera()
+        super.onDestroy()
     }
 
     companion object {
-        private const val REQUEST_CAMERA = 101
+        private const val REQUEST_CAMERA = 100
+        private const val MAX_JPEG_PIXELS = 16_000_000L
     }
 }

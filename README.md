@@ -1,31 +1,20 @@
 # iOCam
 
-iOCam is a lightweight Android camera application built from a clean foundation.
+iOCam is a standard Android camera application using the Android Camera2 API.
 
-## Current scope
+## Current implementation
 
-- Standard photo camera using the Android Camera2 platform API.
-- Live camera preview.
-- Photo capture and save to the device gallery.
-- Back/front camera switching.
-- Basic flash toggle.
+- Original MotionCam camera-screen layout, visual resources, and launcher artwork are restored as the UI foundation.
+- Camera preview and JPEG capture run through Android Camera2.
+- Photos are saved to `DCIM/iOCam` and can be opened from the latest-photo thumbnail.
+- Camera switching and continuous torch control are supported when the device exposes those capabilities.
 - Minimum Android version: Android 7.0 (API 24).
+- Application ID: `dev.andikune.iocams`.
 
-## Architecture
+## Removed from this build
 
-- Kotlin for all application source code.
-- Android platform APIs only.
-- No C++, JNI, MotionCam engine, CameraX, AndroidX UI toolkit, or third-party runtime libraries.
-- Application ID and namespace: `dev.andikune.iocams`.
+The MotionCam C/C++ engine, CMake/NDK build, RAW/DNG pipeline, HDR/night computational processing, and native processor integration are not part of the current Camera2 build. Their former controls are hidden rather than presenting non-functional features.
 
-The interface is a lightweight first version. Advanced camera controls and visual refinements will be added after the standard camera foundation is verified on devices.
+## License and attribution
 
-## Build
-
-Build a debug APK with:
-
-```bash
-./gradlew :app:assembleDebug
-```
-
-The GitHub Actions workflow installs the Android SDK platform and build tools directly with `sdkmanager`, then uploads the debug APK as the `iOCam-debug` artifact.
+The restored interface and assets originate from the GPL-3.0-licensed MotionCam Android project. See [LICENSE](LICENSE) and [MOTIONCAM_UPSTREAM.md](MOTIONCAM_UPSTREAM.md). The current Camera2 capture Activity is a separate Kotlin implementation.

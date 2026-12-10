@@ -10,9 +10,9 @@ android {
     defaultConfig {
         applicationId 'dev.andikune.iocams'
         minSdk 24
-        targetSdk 35
-        versionCode 2026121001
-        versionName '0.1.1'
+        targetSdk 33
+        versionCode 2026121002
+        versionName '0.2.0-camera2'
     }
 
     compileOptions {
@@ -25,10 +25,12 @@ android {
     }
 
     buildFeatures {
-        buildConfig false
+        viewBinding true
     }
 }
 
 dependencies {
-    // Intentionally empty: Android platform APIs only.
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.viewpager2:viewpager2:1.1.0'
 }
