@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nightModeButton: TextView
     private lateinit var burstModeButton: TextView
     private lateinit var videoModeButton: TextView
+    private lateinit var livePhotoButton: TextView
     private var lastConfiguredResolution: String? = null
     private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
     private val timerHandler = Handler()
@@ -83,6 +84,8 @@ class MainActivity : AppCompatActivity() {
     private var burstCaptureInProgress = false
     private var videoModeEnabled = false
     private var videoRecording = false
+    private var livePhotoEnabled = false
+    private var livePhotoRecorder: LivePhotoRecorder? = null
     private var mediaRecorder: MediaRecorder? = null
     private var videoOutputFile: File? = null
     private var videoWidth = 1280
@@ -125,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         nightModeButton = findViewById(R.id.nightModeBtn)
         burstModeButton = findViewById(R.id.burstModeBtn)
         videoModeButton = findViewById(R.id.videoModeBtn)
+        livePhotoButton = findViewById(R.id.livePhotoBtn)
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
@@ -137,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         nightModeButton.setOnClickListener { toggleNightMode() }
         burstModeButton.setOnClickListener { toggleBurstMode() }
         videoModeButton.setOnClickListener { toggleVideoMode() }
+        livePhotoButton.setOnClickListener { toggleLivePhotoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
         gridQuickButton.setOnClickListener {
@@ -157,6 +162,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.nightModeBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.burstModeBtn).visibility = View.VISIBLE
         findViewById<View>(R.id.videoModeBtn).visibility = View.VISIBLE
+        findViewById<View>(R.id.livePhotoBtn).visibility = View.VISIBLE
         findViewById<TextView>(R.id.zslModeBtn).text = getString(R.string.photo_mode)
         findViewById<View>(R.id.preview).visibility = View.GONE
         findViewById<View>(R.id.preview_frame).visibility = View.VISIBLE
@@ -280,6 +286,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_AUDIO) { if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVideoRecording() else Toast.makeText(this, "Izin mikrofon ditolak.", Toast.LENGTH_LONG).show(); return }
+        if (requestCode == REQUEST_LIVE_AUDIO) { if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) enableLivePhotoMode() else Toast.makeText(this, "Live Photo memerlukan izin mikrofon untuk merekam audio.", Toast.LENGTH_LONG).show(); return }
         if (requestCode != REQUEST_CAMERA) return
         val results = permissions.indices.associate {
             permissions[it] to (grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED)
@@ -422,15 +429,19 @@ class MainActivity : AppCompatActivity() {
             configureTransform(previewView.width, previewView.height)
             val surface = Surface(texture)
             previewSurface = surface
+            val liveSurface = livePhotoRecorder?.inputSurface
+            val outputs = mutableListOf(surface, readerSurface)
+            if (liveSurface != null) outputs.add(liveSurface)
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(surface)
+                if (liveSurface != null) addTarget(liveSurface)
                 applySceneMode(this)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
             previewBuilder = request
             camera.createCaptureSession(
-                listOf(surface, readerSurface),
+                outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
                         if (cameraDevice !== camera) {
@@ -449,8 +460,18 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
                         session.close()
-                        runOnUiThread {
-                            Toast.makeText(this@MainActivity, "Konfigurasi preview kamera gagal.", Toast.LENGTH_LONG).show()
+                        if (livePhotoRecorder != null) {
+                            livePhotoRecorder?.abort()
+                            livePhotoRecorder = null
+                            livePhotoEnabled = false
+                            runOnUiThread {
+                                livePhotoButton.text = "LIVE PHOTO OFF"
+                                livePhotoButton.setTextColor(getColor(R.color.white))
+                                Toast.makeText(this@MainActivity, "Kamera perangkat tidak mendukung Live Photo bersama preview dan JPEG.", Toast.LENGTH_LONG).show()
+                            }
+                            createPreviewSession()
+                        } else {
+                            runOnUiThread { Toast.makeText(this@MainActivity, "Konfigurasi preview kamera gagal.", Toast.LENGTH_LONG).show() }
                         }
                     }
                 },
@@ -528,12 +549,63 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleVideoMode() {
+        if (livePhotoEnabled) { Toast.makeText(this, "Matikan Live Photo sebelum mengganti mode video.", Toast.LENGTH_SHORT).show(); return }
         if (videoRecording) { Toast.makeText(this, "Hentikan rekaman sebelum mengganti mode.", Toast.LENGTH_SHORT).show(); return }
         videoModeEnabled = !videoModeEnabled; nightModeButton.isEnabled = !videoModeEnabled; burstModeButton.isEnabled = !videoModeEnabled
         videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else "Ambil foto"
         Toast.makeText(this, if (videoModeEnabled) "Mode video" else "Mode foto", Toast.LENGTH_SHORT).show()
     }
+    private fun toggleLivePhotoMode() {
+        if (videoRecording || videoModeEnabled) { Toast.makeText(this, "Live Photo hanya tersedia pada mode foto.", Toast.LENGTH_SHORT).show(); return }
+        if (livePhotoEnabled) {
+            captureSession?.close()
+            captureSession = null
+            livePhotoRecorder?.abort()
+            livePhotoRecorder = null
+            livePhotoEnabled = false
+            livePhotoButton.text = "LIVE PHOTO OFF"
+            livePhotoButton.setTextColor(getColor(R.color.white))
+            createPreviewSession()
+            Toast.makeText(this, "Live Photo dimatikan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (burstModeEnabled) {
+            burstModeEnabled = false
+            refreshQuickControls()
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_LIVE_AUDIO)
+        } else enableLivePhotoMode()
+    }
+
+    private fun enableLivePhotoMode() {
+        if (cameraDevice == null || livePhotoEnabled) return
+        try {
+            val file = File(cacheDir, "iocam_live_" + System.currentTimeMillis() + ".mp4")
+            val recorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
+                onComplete = { clip -> runOnUiThread { saveVideo(clip) } },
+                onError = { message -> runOnUiThread { Toast.makeText(this, "Live Photo gagal: $message", Toast.LENGTH_LONG).show() } }
+            )
+            recorder.start()
+            livePhotoRecorder = recorder
+            livePhotoEnabled = true
+            livePhotoButton.text = "LIVE PHOTO ON"
+            livePhotoButton.setTextColor(getColor(R.color.accentText))
+            captureSession?.close()
+            captureSession = null
+            createPreviewSession()
+            Toast.makeText(this, "Live Photo aktif: buffer sebelum dan sesudah rana, termasuk audio.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            livePhotoRecorder?.abort()
+            livePhotoRecorder = null
+            livePhotoEnabled = false
+            livePhotoButton.text = "LIVE PHOTO OFF"
+            livePhotoButton.setTextColor(getColor(R.color.white))
+            Toast.makeText(this, "Live Photo tidak dapat dimulai: " + error.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun requestVideoRecording() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO) else startVideoRecording()
     }
@@ -657,6 +729,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 session.capture(request.build(), captureCallback, backgroundHandler)
             }
+            if (livePhotoEnabled) livePhotoRecorder?.markShutter()
         } catch (error: CameraAccessException) {
             resetCaptureButton()
             Toast.makeText(this, "Gagal mengambil foto: ${error.message}", Toast.LENGTH_LONG).show()
@@ -842,6 +915,13 @@ class MainActivity : AppCompatActivity() {
         mediaRecorder?.release(); mediaRecorder = null; videoOutputFile?.delete(); videoOutputFile = null
         captureSession?.close()
         captureSession = null
+        livePhotoRecorder?.abort()
+        livePhotoRecorder = null
+        livePhotoEnabled = false
+        if (::livePhotoButton.isInitialized) {
+            livePhotoButton.text = "LIVE PHOTO OFF"
+            livePhotoButton.setTextColor(getColor(R.color.white))
+        }
         cameraDevice?.close()
         cameraDevice = null
         imageReader?.close()
@@ -861,6 +941,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_CAMERA = 100
         private const val REQUEST_AUDIO = 101
+        private const val REQUEST_LIVE_AUDIO = 102
         private const val PERMISSION_REQUESTED = "camera_permission_requested"
         private const val MAX_JPEG_PIXELS = 16_000_000L
     }
