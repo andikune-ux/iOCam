@@ -1,15 +1,21 @@
 # iOCam
 
-Android computational photography camera based on MotionCam.
+iOCam is a lightweight Android camera application built from a clean foundation.
 
-## Project requirements
+## Current scope
 
-- Android application code: Kotlin.
-- Native computational photography engine: C++ from the upstream MotionCam project.
-- Android namespace and application ID: `dev.andikune.iocams`.
-- UI direction: Liquid Glass.
-- Upstream source and license notices must be preserved; modifications must be identified.
+- Standard photo camera using the Android Camera2 platform API.
+- Live camera preview.
+- Photo capture and save to the device gallery.
+- Back/front camera switching.
+- Basic flash toggle.
+- Minimum Android version: Android 7.0 (API 24).
 
-## Status
+## Architecture
 
-Repository initialization only. The upstream MotionCam source has not yet been imported, and no application code or build has been produced.
+- Kotlin for all application source code.
+- Android platform APIs only.
+- No C++, JNI, MotionCam engine, CameraX, AndroidX UI toolkit, or third-party runtime libraries.
+- Application ID and namespace: `dev.andikune.iocams`.
+
+The interface is a lightweight first version. Advanced camera controls and visual refinements will be added after the standard camera foundation is verified on devices.
