@@ -229,9 +229,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showPermissionSettingsDialog() {
+        val cameraMissing = !hasCameraPermission()
         AlertDialog.Builder(this)
-            .setTitle("Izin kamera diblokir")
-            .setMessage("Izin kamera ditolak secara permanen. Aktifkan izin Kamera pada Pengaturan Aplikasi agar iOCam dapat digunakan.")
+            .setTitle(if (cameraMissing) "Izin kamera diblokir" else "Izin penyimpanan diblokir")
+            .setMessage(
+                if (cameraMissing) "Izin kamera ditolak secara permanen. Aktifkan izin Kamera pada Pengaturan Aplikasi agar iOCam dapat digunakan."
+                else "Izin penyimpanan ditolak secara permanen. Pada Android lama, aktifkan izin Penyimpanan agar foto dapat disimpan ke DCIM."
+            )
             .setNegativeButton("Tutup", null)
             .setPositiveButton("Pengaturan") { _, _ ->
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
@@ -250,7 +254,7 @@ class MainActivity : AppCompatActivity() {
         val results = permissions.indices.associate {
             permissions[it] to (grantResults.getOrNull(it) == PackageManager.PERMISSION_GRANTED)
         }
-        val cameraGranted = results[Manifest.permission.CAMERA] == true
+        val cameraGranted = hasCameraPermission()
         val storageDenied = results[Manifest.permission.WRITE_EXTERNAL_STORAGE] == false
         if (cameraGranted) {
             if (storageDenied) Toast.makeText(this, "Izin penyimpanan ditolak. Pada Android lama, penyimpanan foto ke DCIM mungkin gagal.", Toast.LENGTH_LONG).show()
