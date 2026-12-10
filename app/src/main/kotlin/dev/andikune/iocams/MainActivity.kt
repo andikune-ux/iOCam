@@ -612,8 +612,10 @@ class MainActivity : AppCompatActivity() {
         var recorder: LivePhotoRecorder? = null
         val newRecorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
             onPostrollComplete = {
-                captureSession?.close()
-                captureSession = null
+                if (livePhotoRecorder === recorder) {
+                    captureSession?.close()
+                    captureSession = null
+                }
             },
             onComplete = { clip -> runOnUiThread {
                 saveVideo(clip)
