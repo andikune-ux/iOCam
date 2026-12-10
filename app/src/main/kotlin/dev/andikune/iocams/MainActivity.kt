@@ -210,9 +210,13 @@ class MainActivity : AppCompatActivity() {
         }
         val askedBefore = settings.getBoolean(PERMISSION_REQUESTED, false)
         if (permissions.any { shouldShowRequestPermissionRationale(it) }) {
+            val cameraMissing = permissions.contains(Manifest.permission.CAMERA)
             AlertDialog.Builder(this)
-                .setTitle("Izin diperlukan")
-                .setMessage("iOCam memerlukan izin kamera untuk menampilkan preview dan mengambil foto. Pada Android lama, izin penyimpanan juga diperlukan untuk menyimpan foto ke DCIM.")
+                .setTitle(if (cameraMissing) "Izin kamera diperlukan" else "Izin penyimpanan diperlukan")
+                .setMessage(
+                    if (cameraMissing) "iOCam memerlukan izin kamera untuk menampilkan preview dan mengambil foto."
+                    else "Pada Android lama, iOCam memerlukan izin penyimpanan untuk menyimpan foto ke DCIM."
+                )
                 .setNegativeButton("Nanti", null)
                 .setPositiveButton("Lanjut") { _, _ -> requestMissingPermissions(permissions) }
                 .show()
@@ -260,9 +264,13 @@ class MainActivity : AppCompatActivity() {
             if (storageDenied) Toast.makeText(this, "Izin penyimpanan ditolak. Pada Android lama, penyimpanan foto ke DCIM mungkin gagal.", Toast.LENGTH_LONG).show()
             if (previewView.isAvailable) openCamera()
         } else if (permissions.any { shouldShowRequestPermissionRationale(it) }) {
+            val cameraMissing = !cameraGranted
             AlertDialog.Builder(this)
-                .setTitle("Izin kamera belum diberikan")
-                .setMessage("Tanpa izin kamera, iOCam tidak dapat digunakan.")
+                .setTitle(if (cameraMissing) "Izin kamera belum diberikan" else "Izin penyimpanan belum diberikan")
+                .setMessage(
+                    if (cameraMissing) "Tanpa izin kamera, iOCam tidak dapat digunakan."
+                    else "Tanpa izin penyimpanan, foto mungkin tidak dapat disimpan ke DCIM pada Android lama."
+                )
                 .setNegativeButton("Tutup", null)
                 .setPositiveButton("Coba lagi") { _, _ -> requestCameraPermission() }
                 .show()
