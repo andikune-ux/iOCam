@@ -10,26 +10,27 @@
     <LinearLayout
         android:id="@+id/previewControlBtns"
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="64dp"
         android:layout_gravity="top"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
         android:background="@drawable/bg_camera_toolbar">
 
         <TextView
             android:id="@+id/flashBtn"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:gravity="center"
             android:background="@drawable/bg_control_pill"
             android:text="FLASH OFF"
             android:textColor="@color/white"
-            android:textSize="10sp"
+            android:textSize="9sp"
             android:textStyle="bold"
-            android:contentDescription="Ubah flash" />
+            android:contentDescription="Ubah flash"
+            android:minWidth="48dp" />
 
         <TextView
             android:id="@+id/timerQuickBtn"
@@ -43,7 +44,8 @@
             android:textColor="@color/white"
             android:textSize="10sp"
             android:textStyle="bold"
-            android:contentDescription="Atur timer foto" />
+            android:contentDescription="Atur timer foto"
+            android:minWidth="48dp" />
 
         <TextView
             android:id="@+id/resolutionQuickBtn"
@@ -57,7 +59,8 @@
             android:textColor="@color/white"
             android:textSize="11sp"
             android:textStyle="bold"
-            android:contentDescription="Ubah resolusi foto" />
+            android:contentDescription="Ubah resolusi foto"
+            android:minWidth="48dp" />
 
         <TextView
             android:id="@+id/gridQuickBtn"
@@ -71,13 +74,14 @@
             android:textColor="@color/accentText"
             android:textSize="10sp"
             android:textStyle="bold"
-            android:contentDescription="Tampilkan garis grid" />
+            android:contentDescription="Tampilkan garis grid"
+            android:minWidth="48dp" />
 
         <ImageView
             android:id="@+id/settingsBtn"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
             android:background="@drawable/bg_round_button"
             android:padding="10dp"
             android:src="@drawable/round_settings_24"
