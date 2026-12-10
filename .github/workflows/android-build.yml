@@ -71,7 +71,7 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
-          grep -F "package: name='dev.andikune.iocams' versionCode='2026121006' versionName='0.2.4'" <<< "$BADGING"
+          grep -F "package: name='dev.andikune.iocams' versionCode='2026121007' versionName='0.2.5'" <<< "$BADGING"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK" | tee "$APK.sha256"
 
