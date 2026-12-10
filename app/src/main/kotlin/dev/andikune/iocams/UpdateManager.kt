@@ -112,7 +112,7 @@ object UpdateManager {
             Toast.makeText(context, "Versi $version dilewati.", Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(context)
+        AlertDialog.Builder(ContextThemeWrapper(context, R.style.DarkDialog))
             .setTitle("Pembaruan tersedia")
             .setMessage("iOCam versi $version tersedia. Unduh APK resmi dari GitHub Releases?")
             .setNeutralButton("Skip") { _, _ -> prefs.edit().putString(SKIPPED_VERSION, version).apply() }
@@ -174,7 +174,7 @@ object UpdateManager {
                 partFile.delete()
                 mainHandler.post {
                     if (!isActivityUsable(context)) return@post
-                    AlertDialog.Builder(context)
+                    AlertDialog.Builder(ContextThemeWrapper(context, R.style.DarkDialog))
                         .setTitle("Update gagal")
                         .setMessage(error.message ?: "APK gagal diunduh atau diverifikasi.")
                         .setPositiveButton("OK", null)
@@ -213,7 +213,7 @@ object UpdateManager {
 
     private fun install(context: Context, apk: File) {
         if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(context)
+            AlertDialog.Builder(ContextThemeWrapper(context, R.style.DarkDialog))
                 .setTitle("Izinkan instalasi iOCam")
                 .setMessage("Android memerlukan izin khusus agar iOCam dapat membuka pemasang APK. Aktifkan izin untuk iOCam, lalu tekan Update lagi.")
                 .setNegativeButton("Batal", null)
