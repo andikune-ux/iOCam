@@ -189,7 +189,7 @@ class SettingsActivity : AppCompatActivity() {
             textSize = 13f
             setTextColor(Color.rgb(169, 187, 197))
             setPadding(0, dp(13), 0, dp(13))
-            lineSpacing = dp(4).toFloat()
+            setLineSpacing(dp(4).toFloat(), 1f)
         })
     }
 
