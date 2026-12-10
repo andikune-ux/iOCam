@@ -40,16 +40,4 @@
             motion:layout_constraintTop_toTopOf="parent"/>
 
     </ConstraintSet>
-
-    <Transition
-        app:constraintSetStart="@+id/start"
-        app:constraintSetEnd="@id/end"
-        motion:motionInterpolator="easeOut"
-        app:duration="250">
-
-        <OnClick
-            app:clickAction="transitionToEnd"
-            app:targetId="@+id/capturePreview"/>
-
-    </Transition>
 </MotionScene>
