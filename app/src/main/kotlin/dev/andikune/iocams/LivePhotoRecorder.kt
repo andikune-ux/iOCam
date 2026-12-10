@@ -52,6 +52,7 @@ class LivePhotoRecorder(
     @Volatile private var videoEnded = false
     @Volatile private var audioEnded = false
     @Volatile private var shutterPtsUs = 0L
+    @Volatile private var audioClockOffsetUs = 0L
 
     val inputSurface: Surface
         get() = encoderSurface ?: throw IllegalStateException("Encoder belum disiapkan")
@@ -102,6 +103,7 @@ class LivePhotoRecorder(
     fun markShutter(sensorTimestampNs: Long = System.nanoTime()) {
         if (!shutterMarked.compareAndSet(false, true)) return
         shutterPtsUs = sensorTimestampNs / 1000L
+        audioClockOffsetUs = shutterPtsUs - System.nanoTime() / 1000L
         thread(name = "iOCam-LivePhotoFinish") {
             try {
                 Thread.sleep(1500L)
@@ -253,7 +255,7 @@ class LivePhotoRecorder(
             val audio: List<Sample>
             synchronized(lock) {
                 video = videoSamples.toList()
-                audio = audioSamples.toList()
+                audio = audioSamples.map { it.copy(ptsUs = it.ptsUs + audioClockOffsetUs) }
             }
             val keyframes = video.filter { it.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 && it.ptsUs <= shutterPtsUs - PREROLL_US }
             val firstVideo = keyframes.maxByOrNull { it.ptsUs } ?: video.firstOrNull { it.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 }
