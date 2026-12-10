@@ -59,6 +59,7 @@ class LivePhotoRecorder(
 
     fun start() {
         val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        videoCodec = video
         val videoConfig = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, (width * height * 4).coerceIn(2_000_000, 5_000_000))
@@ -68,7 +69,6 @@ class LivePhotoRecorder(
         video.configure(videoConfig, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         encoderSurface = video.createInputSurface()
         video.start()
-        videoCodec = video
 
         val sampleRate = 44100
         val channelConfig = AudioFormat.CHANNEL_IN_MONO
@@ -81,10 +81,11 @@ class LivePhotoRecorder(
             AudioFormat.ENCODING_PCM_16BIT,
             maxOf(minBuffer * 2, 8192)
         )
-        check(record.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon tidak dapat diinisialisasi" }
         audioRecord = record
+        check(record.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon tidak dapat diinisialisasi" }
 
         val audio = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        audioCodec = audio
         val audioConfig = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 96000)
@@ -92,7 +93,6 @@ class LivePhotoRecorder(
         }
         audio.configure(audioConfig, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         audio.start()
-        audioCodec = audio
 
         videoDrainThread = thread(name = "iOCam-LiveVideoDrain") { drainVideo() }
         audioDrainThread = thread(name = "iOCam-LiveAudioDrain") { drainAudio() }
