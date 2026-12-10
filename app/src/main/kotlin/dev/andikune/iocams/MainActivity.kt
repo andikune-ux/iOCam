@@ -273,10 +273,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)
-        val jpeg = jpegSizes
-            .filter { it.width.toLong() * it.height.toLong() <= MAX_JPEG_PIXELS }
-            .maxByOrNull { it.width.toLong() * it.height.toLong() }
-            ?: jpegSizes.minByOrNull { it.width.toLong() * it.height.toLong() }
+        val pixelLimit = when (settings.getString(CameraSettings.RESOLUTION, "max")) {
+            "12" -> 12_000_000L
+            "8" -> 8_000_000L
+            "5" -> 5_000_000L
+            else -> MAX_JPEG_PIXELS
+        }
+        val allowedSizes = jpegSizes.filter { it.width.toLong() * it.height.toLong() <= pixelLimit }
+        val jpeg = allowedSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+            ?: jpegSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
         val output = jpeg ?: return
         imageReader?.close()
         imageReader = ImageReader.newInstance(output.width, output.height, ImageFormat.JPEG, 2).also { reader ->
