@@ -116,7 +116,8 @@ jobs:
             try {
               const existing = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
               if (existing.data.object.sha !== context.sha) {
-                core.setFailed(`Immutable tag ${tag} already points to ${existing.data.object.sha}; refusing to move it to ${context.sha}. Bump versionName and versionCode before another release.`);
+                core.warning(`Release ${tag} already exists at ${existing.data.object.sha}; this source-only integration commit will not move an immutable release tag. Bump versionName and versionCode for the next app release.`);
+                core.setOutput('eligible', 'false');
                 return;
               }
               core.info(`Tag ${tag} already points to this exact commit; release assets may be refreshed.`);
