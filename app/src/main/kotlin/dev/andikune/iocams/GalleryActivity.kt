@@ -7,6 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.util.LruCache
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executors
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +37,11 @@ import androidx.core.content.ContextCompat
 class GalleryActivity : AppCompatActivity() {
     private data class MediaItem(val uri: Uri, val isVideo: Boolean, val id: Long, val dateAdded: Long)
     private val items = mutableListOf<MediaItem>()
+    private val thumbnailExecutor = Executors.newFixedThreadPool(3)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val thumbnailCache = object : LruCache<String, Bitmap>(12 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
+    }
     private var filter = 0
     private lateinit var adapter: GalleryAdapter
     private val filterViews = mutableListOf<TextView>()
@@ -227,8 +236,11 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     private fun openItem(item: MediaItem) {
+        val list = visibleItems()
+        val index = list.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
         startActivity(Intent(this, MediaViewerActivity::class.java).apply {
-            putExtra(MediaViewerActivity.EXTRA_URI, item.uri.toString())
+            putStringArrayListExtra(MediaViewerActivity.EXTRA_ITEMS, ArrayList(list.map { it.uri.toString() }))
+            putExtra(MediaViewerActivity.EXTRA_INDEX, index)
             putExtra(MediaViewerActivity.EXTRA_VIDEO, item.isVideo)
         })
     }
@@ -253,7 +265,18 @@ class GalleryActivity : AppCompatActivity() {
                 frame.addView(it, FrameLayout.LayoutParams(-1, -1))
             }
             val item = visibleItems()[position]
-            image.setImageBitmap(loadThumbnail(item))
+            val cacheKey = item.uri.toString()
+            image.tag = cacheKey
+            image.setImageBitmap(thumbnailCache.get(cacheKey))
+            if (thumbnailCache.get(cacheKey) == null) {
+                thumbnailExecutor.execute {
+                    val bitmap = loadThumbnail(item)
+                    if (bitmap != null) thumbnailCache.put(cacheKey, bitmap)
+                    mainHandler.post {
+                        if (!isFinishing && image.tag == cacheKey) image.setImageBitmap(bitmap)
+                    }
+                }
+            }
             var favoriteMark = frame.findViewWithTag<TextView>("favorite_mark")
             if (favoriteMark == null) {
                 favoriteMark = TextView(this@GalleryActivity).apply {
@@ -283,6 +306,11 @@ class GalleryActivity : AppCompatActivity() {
                 MediaStore.Images.Thumbnails.getThumbnail(contentResolver, item.id, MediaStore.Images.Thumbnails.MINI_KIND, null)
             }
         } catch (_: Exception) { null }
+    }
+
+    override fun onDestroy() {
+        thumbnailExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
