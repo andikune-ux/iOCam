@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.AbsListView
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
@@ -38,6 +39,11 @@ class GalleryActivity : AppCompatActivity() {
     private data class MediaItem(val uri: Uri, val isVideo: Boolean, val id: Long, val dateAdded: Long)
     private val items = mutableListOf<MediaItem>()
     private val thumbnailExecutor = Executors.newFixedThreadPool(3)
+    private val queryExecutor = Executors.newSingleThreadExecutor()
+    private val displayedItems = mutableListOf<MediaItem>()
+    private var loadingMedia = false
+    private var loadGeneration = 0
+    private val pageSize = 60
     private val mainHandler = Handler(Looper.getMainLooper())
     private val thumbnailCache = object : LruCache<String, Bitmap>(12 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
@@ -116,7 +122,7 @@ class GalleryActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 textSize = 13f
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setOnClickListener { filter = index; updateFilters(); adapter.notifyDataSetChanged() }
+                setOnClickListener { filter = index; updateFilters(); resetVisiblePage() }
             }
             filterViews.add(chip)
             filters.addView(chip, LinearLayout.LayoutParams(0, dp(38), 1f))
@@ -131,25 +137,57 @@ class GalleryActivity : AppCompatActivity() {
         }
         adapter = GalleryAdapter()
         grid.adapter = adapter
-        grid.setOnItemClickListener { _, _, position, _ -> openItem(visibleItems()[position]) }
+        grid.setOnItemClickListener { _, _, position, _ -> openItem(displayedItems[position]) }
         grid.setOnItemLongClickListener { _, _, position, _ ->
-            showActions(visibleItems()[position])
+            showActions(displayedItems[position])
             true
         }
+        grid.setOnScrollListener(object : AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(view: AbsListView?, scrollState: Int) = Unit
+            override fun onScroll(view: AbsListView?, firstVisibleItem: Int, visibleItemCount: Int, totalItemCount: Int) {
+                if (totalItemCount > 0 && firstVisibleItem + visibleItemCount >= totalItemCount - 12) appendVisiblePage()
+            }
+        })
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         updateFilters()
         setContentView(root)
     }
 
     private fun loadMedia() {
-        items.clear()
-        queryCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false)
-        queryCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
-        items.sortByDescending { it.dateAdded }
+        val generation = ++loadGeneration
+        loadingMedia = true
+        queryExecutor.execute {
+            val result = mutableListOf<MediaItem>()
+            queryCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, result)
+            queryCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, result)
+            result.sortByDescending { it.dateAdded }
+            mainHandler.post {
+                if (isFinishing || generation != loadGeneration) return@post
+                items.clear()
+                items.addAll(result)
+                loadingMedia = false
+                resetVisiblePage()
+            }
+        }
+    }
+
+    private fun resetVisiblePage() {
+        displayedItems.clear()
+        appendVisiblePage()
         if (::adapter.isInitialized) adapter.notifyDataSetChanged()
     }
 
-    private fun queryCollection(collection: Uri, isVideo: Boolean) {
+    private fun appendVisiblePage() {
+        if (loadingMedia) return
+        val source = visibleItems()
+        val start = displayedItems.size
+        if (start >= source.size) return
+        val end = (start + pageSize).coerceAtMost(source.size)
+        displayedItems.addAll(source.subList(start, end))
+        if (::adapter.isInitialized) adapter.notifyDataSetChanged()
+    }
+
+    private fun queryCollection(collection: Uri, isVideo: Boolean, destination: MutableList<MediaItem>) {
         val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_ADDED)
         } else {
@@ -170,7 +208,7 @@ class GalleryActivity : AppCompatActivity() {
             val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
-                items.add(MediaItem(ContentUris.withAppendedId(collection, id), isVideo, id, cursor.getLong(dateColumn)))
+                destination.add(MediaItem(ContentUris.withAppendedId(collection, id), isVideo, id, cursor.getLong(dateColumn)))
             }
         }
     }
@@ -236,7 +274,7 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     private fun openItem(item: MediaItem) {
-        val list = visibleItems()
+        val list = displayedItems.toList()
         val index = list.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
         startActivity(Intent(this, MediaViewerActivity::class.java).apply {
             putStringArrayListExtra(MediaViewerActivity.EXTRA_ITEMS, ArrayList(list.map { it.uri.toString() }))
@@ -252,9 +290,9 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     private inner class GalleryAdapter : BaseAdapter() {
-        override fun getCount() = visibleItems().size
-        override fun getItem(position: Int) = visibleItems()[position]
-        override fun getItemId(position: Int) = visibleItems()[position].id
+        override fun getCount() = displayedItems.size
+        override fun getItem(position: Int) = displayedItems[position]
+        override fun getItemId(position: Int) = displayedItems[position].id
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val frame = (convertView as? FrameLayout) ?: FrameLayout(this@GalleryActivity).apply {
@@ -264,7 +302,7 @@ class GalleryActivity : AppCompatActivity() {
                 it.scaleType = ImageView.ScaleType.CENTER_CROP
                 frame.addView(it, FrameLayout.LayoutParams(-1, -1))
             }
-            val item = visibleItems()[position]
+            val item = displayedItems[position]
             val cacheKey = item.uri.toString()
             image.tag = cacheKey
             image.setImageBitmap(thumbnailCache.get(cacheKey))
@@ -309,7 +347,9 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        loadGeneration++
         thumbnailExecutor.shutdownNow()
+        queryExecutor.shutdownNow()
         super.onDestroy()
     }
 
