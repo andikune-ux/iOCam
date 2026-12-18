@@ -250,8 +250,8 @@
                     android:layout_marginEnd="20dp"
                     android:background="@drawable/bg_round_button"
                     android:padding="13dp"
-                    android:src="@drawable/outline_autorenew_24"
-                    android:contentDescription="Ganti kamera" />
+                    android:src="@drawable/ic_switch_camera"
+                    android:contentDescription="Beralih kamera depan dan belakang" />
 
                 <ImageView
                     android:id="@+id/captureBtn"
