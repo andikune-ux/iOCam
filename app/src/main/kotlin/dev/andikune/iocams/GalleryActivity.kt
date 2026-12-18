@@ -36,6 +36,16 @@ class GalleryActivity : AppCompatActivity() {
     private var filter = 0
     private lateinit var adapter: GalleryAdapter
     private val filterViews = mutableListOf<TextView>()
+    private val favorites by lazy { getSharedPreferences("iocam_gallery", MODE_PRIVATE) }
+    private fun isFavorite(item: MediaItem) = favorites.getStringSet("favorites", emptySet())?.contains(item.uri.toString()) == true
+    private fun toggleFavorite(item: MediaItem) {
+        val updated = favorites.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
+        val key = item.uri.toString()
+        val added = if (updated.contains(key)) { updated.remove(key); false } else { updated.add(key); true }
+        favorites.edit().putStringSet("favorites", updated).apply()
+        adapter.notifyDataSetChanged()
+        Toast.makeText(this, if (added) "Ditambahkan ke Favorit." else "Dihapus dari Favorit.", Toast.LENGTH_SHORT).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,7 +101,7 @@ class GalleryActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(4), dp(8), dp(8))
         }
-        listOf("Semua", "Foto", "Video").forEachIndexed { index, label ->
+        listOf("Semua", "Foto", "Video", "Favorit").forEachIndexed { index, label ->
             val chip = TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
@@ -159,6 +169,7 @@ class GalleryActivity : AppCompatActivity() {
     private fun visibleItems(): List<MediaItem> = when (filter) {
         1 -> items.filter { !it.isVideo }
         2 -> items.filter { it.isVideo }
+        3 -> items.filter { isFavorite(it) }
         else -> items
     }
 
@@ -172,11 +183,12 @@ class GalleryActivity : AppCompatActivity() {
 
     private fun showActions(item: MediaItem) {
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setItems(arrayOf("Bagikan", "Detail", "Hapus")) { _, choice ->
+            .setItems(arrayOf(if (isFavorite(item)) "Hapus dari Favorit" else "Tambahkan ke Favorit", "Bagikan", "Detail", "Hapus")) { _, choice ->
                 when (choice) {
-                    0 -> shareItem(item)
-                    1 -> showDetails(item)
-                    2 -> androidx.appcompat.app.AlertDialog.Builder(this)
+                    0 -> toggleFavorite(item)
+                    1 -> shareItem(item)
+                    2 -> showDetails(item)
+                    3 -> androidx.appcompat.app.AlertDialog.Builder(this)
                         .setTitle("Hapus media?")
                         .setMessage("File akan dihapus dari DCIM/iOCam.")
                         .setNegativeButton("Batal", null)
@@ -242,6 +254,7 @@ class GalleryActivity : AppCompatActivity() {
             }
             val item = visibleItems()[position]
             image.setImageBitmap(loadThumbnail(item))
+            frame.contentDescription = if (isFavorite(item)) "Favorit" else if (item.isVideo) "Video" else "Foto"
             return frame
         }
     }
