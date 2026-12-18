@@ -21,6 +21,14 @@ https://github.com/Stanislav-Povolotsky/motioncam-newlife
 
 The source is pinned as a Git submodule so builds use a reproducible upstream revision rather than a moving branch.
 
+## Native build dependency audit
+
+The upstream Android module is an `com.android.application` module with its own `applicationId` (`com.motioncam`), manifest, resources, and app-level dependencies. It cannot be included directly as an Android library without extracting/adapting its camera API and JNI layer. iOCam must retain `dev.andikune.iocams` and its existing Activity/UI.
+
+The upstream Android CMake configuration imports prebuilt static libraries from `libMotionCam/halide/${ANDROID_ABI}` and `thirdparty` (including Halide-generated processing libraries and supporting archives). At the pinned commit, the Git tree does not contain those required Android `.a` archives; the only `.a` file found is `libMotionCam/libs/libmotioncam-encoder.a`. The CMake references therefore cannot be treated as a self-contained native build input. Do not enable `externalNativeBuild` or add `System.loadLibrary` yet: that would make the build fail or cause runtime loading errors.
+
+Before native compilation can be enabled, the missing libraries must be reproducibly generated from their matching upstream generator sources/toolchain or obtained from a verifiable upstream build artifact, then checked into or downloaded by CI with hashes and license provenance. A host-only build is not a substitute for Android ABI libraries.
+
 ## Integration status
 
 This commit only establishes the pinned upstream source and CI checkout/licence verification. It does **not** yet compile or load the MotionCam native engine. The active camera remains the existing Kotlin Camera2 implementation until the iOCam JNI adapter, native build integration, and device validation are complete.
