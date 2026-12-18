@@ -9,6 +9,9 @@ import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.graphics.Rect
+import android.view.MotionEvent
+import android.hardware.camera2.params.MeteringRectangle
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
@@ -94,6 +97,9 @@ class MainActivity : AppCompatActivity() {
     private var selectedCameraId: String? = null
     private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
     private var flashAvailable = false
+    private var activeSensorArray: Rect? = null
+    private var maxAfRegions = 0
+    private var maxAeRegions = 0
     private var torchEnabled = false
     private var nightSceneSupported = false
     private var nightModeEnabled = false
@@ -139,6 +145,14 @@ class MainActivity : AppCompatActivity() {
 
         cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
         previewView = findViewById(R.id.rawCameraPreview)
+        previewView.setOnTouchListener { view, event ->
+            if (event.action == MotionEvent.ACTION_UP) {
+                focusAtPoint(event.x, event.y, view.width, view.height)
+                view.performClick()
+            }
+            true
+        }
+        previewView.isClickable = true
         captureButton = findViewById(R.id.captureBtn)
         switchCameraButton = findViewById(R.id.switchCameraBtn)
         capturePreview = findViewById(R.id.capturePreview)
@@ -379,6 +393,9 @@ class MainActivity : AppCompatActivity() {
             }
             selectedCameraId = cameraId
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+            activeSensorArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+            maxAfRegions = characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
+            maxAeRegions = characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
             manualSensorSupported = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
                 ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true
             sensitivityRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
@@ -565,6 +582,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun focusAtPoint(x: Float, y: Float, viewWidth: Int, viewHeight: Int) {
+        val session = captureSession ?: return
+        val builder = previewBuilder ?: return
+        val sensor = activeSensorArray ?: return
+        if (viewWidth <= 0 || viewHeight <= 0 || maxAfRegions <= 0) return
+        val nx = (x / viewWidth).coerceIn(0f, 1f)
+        val ny = (y / viewHeight).coerceIn(0f, 1f)
+        val centerX = (sensor.left + nx * sensor.width()).toInt().coerceIn(sensor.left, sensor.right - 1)
+        val centerY = (sensor.top + ny * sensor.height()).toInt().coerceIn(sensor.top, sensor.bottom - 1)
+        val half = (sensor.width().coerceAtMost(sensor.height()) * 0.06f).toInt().coerceAtLeast(24)
+        val rect = Rect((centerX - half).coerceAtLeast(sensor.left), (centerY - half).coerceAtLeast(sensor.top), (centerX + half).coerceAtMost(sensor.right), (centerY + half).coerceAtMost(sensor.bottom))
+        val region = MeteringRectangle(rect, MeteringRectangle.METERING_WEIGHT_MAX)
+        try {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+            builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
+            if (maxAeRegions > 0) builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+            session.capture(builder.build(), null, backgroundHandler)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+            backgroundHandler?.postDelayed({
+                try {
+                    val current = previewBuilder ?: return@postDelayed
+                    current.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    current.set(CaptureRequest.CONTROL_AF_REGIONS, null)
+                    if (maxAeRegions > 0) current.set(CaptureRequest.CONTROL_AE_REGIONS, null)
+                    current.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+                    captureSession?.setRepeatingRequest(current.build(), null, backgroundHandler)
+                } catch (_: CameraAccessException) { }
+            }, 1800L)
+        } catch (_: CameraAccessException) {
+            Toast.makeText(this, "Fokus sentuh gagal diterapkan.", Toast.LENGTH_SHORT).show()
+        }
+    }
     private fun configureManualExposureRanges() {
         val isoRange = sensitivityRange ?: return
         val timeRange = exposureTimeRange ?: return
