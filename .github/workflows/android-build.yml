@@ -1,4 +1,4 @@
-name: iOCam Android Build
+name: iOCam Android CI
 
 on:
   push:
