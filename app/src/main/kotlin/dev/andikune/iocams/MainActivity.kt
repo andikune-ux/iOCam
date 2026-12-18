@@ -122,6 +122,12 @@ class MainActivity : AppCompatActivity() {
     private var videoOutputFile: File? = null
     private var videoWidth = 1280
     private var videoHeight = 720
+    private var videoFrameRate = 30
+    private var videoFpsRange: Range<Int>? = null
+    private var videoBitRate = 6_000_000
+    private var videoUseHevc = false
+    private var videoRecordAudio = true
+    private var activeJpegSize: android.util.Size? = null
     private var openingCamera = false
     private var capturing = false
     private var previewWidth = 1280
@@ -526,10 +532,42 @@ class MainActivity : AppCompatActivity() {
         }
 
         val recorderSizes = map.getOutputSizes(MediaRecorder::class.java)
-        val chosenVideo = recorderSizes?.filter { it.width >= 640 && it.height >= 360 }?.minByOrNull { kotlin.math.abs(it.width.toFloat() / it.height - 16f / 9f) * 10000 + kotlin.math.abs(it.width - 1280) + kotlin.math.abs(it.height - 720) }
+            ?.filter { it.width >= 640 && it.height >= 360 && it.width.toFloat() / it.height in 1.70f..1.80f }
+            .orEmpty()
+        val videoResolution = settings.getString(CameraSettings.VIDEO_RESOLUTION, "720") ?: "720"
+        val videoMaxPixels = when (videoResolution) {
+            "1080" -> 1920L * 1080L
+            "720" -> 1280L * 720L
+            "480" -> 854L * 480L
+            else -> Long.MAX_VALUE
+        }
+        val videoCandidates = recorderSizes.filter { it.width.toLong() * it.height.toLong() <= videoMaxPixels }
+        val chosenVideo = (videoCandidates.ifEmpty { recorderSizes }).maxByOrNull { it.width.toLong() * it.height.toLong() }
         if (chosenVideo != null) { videoWidth = chosenVideo.width; videoHeight = chosenVideo.height }
+
+        val requestedFps = settings.getInt(CameraSettings.VIDEO_FPS, 30)
+        val fpsRanges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            ?.filter { it.upper >= requestedFps && it.lower <= requestedFps }
+            .orEmpty()
+        videoFpsRange = fpsRanges.minByOrNull { it.upper - it.lower }
+            ?: characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                ?.minByOrNull { kotlin.math.abs(it.upper - requestedFps) }
+        videoFrameRate = when {
+            videoFpsRange?.contains(requestedFps) == true -> requestedFps
+            videoFpsRange != null -> videoFpsRange!!.upper
+            else -> 30
+        }
+        videoBitRate = settings.getInt(CameraSettings.VIDEO_BITRATE, 6_000_000)
+            .coerceIn(1_000_000, 40_000_000)
+        videoUseHevc = settings.getString(CameraSettings.VIDEO_CODEC, "h264") == "hevc" &&
+            Build.VERSION.SDK_INT >= 24 && isVideoEncoderAvailable("video/hevc")
+        videoRecordAudio = settings.getBoolean(CameraSettings.VIDEO_AUDIO, true)
+
         val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)
-        val selectedResolution = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
+        val selectedResolution = settings.getString(
+            CameraSettings.PHOTO_RESOLUTION,
+            settings.getString(CameraSettings.RESOLUTION, "max")
+        ) ?: "max"
         lastConfiguredResolution = selectedResolution
         val pixelLimit = when (selectedResolution) {
             "12" -> 12_000_000L
@@ -537,10 +575,18 @@ class MainActivity : AppCompatActivity() {
             "5" -> 5_000_000L
             else -> MAX_JPEG_PIXELS
         }
-        val allowedSizes = jpegSizes.filter { it.width.toLong() * it.height.toLong() <= pixelLimit }
-        val jpeg = allowedSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
-            ?: jpegSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+        val aspect = settings.getString(CameraSettings.PHOTO_ASPECT, "4:3") ?: "4:3"
+        val ratio = when (aspect) {
+            "16:9" -> 16f / 9f
+            "1:1" -> 1f
+            else -> 4f / 3f
+        }
+        val ratioSizes = jpegSizes.filter { kotlin.math.abs(it.width.toFloat() / it.height - ratio) < 0.035f }
+        val candidates = ratioSizes.ifEmpty { jpegSizes.toList() }
+        val allowedSizes = candidates.filter { it.width.toLong() * it.height.toLong() <= pixelLimit }
+        val jpeg = (allowedSizes.ifEmpty { candidates }).maxByOrNull { it.width.toLong() * it.height.toLong() }
         val output = jpeg ?: return
+        activeJpegSize = output
         imageReader?.close()
         imageReader = ImageReader.newInstance(output.width, output.height, ImageFormat.JPEG, 8).also { reader ->
             reader.setOnImageAvailableListener({ source ->
@@ -555,6 +601,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }, backgroundHandler)
         }
+    }
+
+    private fun isVideoEncoderAvailable(mime: String): Boolean {
+        return try {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+            }
+        } catch (_: Exception) { false }
     }
 
     private fun createPreviewSession() {
@@ -1110,17 +1164,35 @@ class MainActivity : AppCompatActivity() {
         val file = File(cacheDir, "iocam_video_" + System.currentTimeMillis() + ".mp4")
         val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
         try {
-            recorder.setAudioSource(MediaRecorder.AudioSource.MIC); recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); recorder.setOutputFile(file.absolutePath)
-            recorder.setVideoEncodingBitRate(6000000); recorder.setVideoFrameRate(30); recorder.setVideoSize(videoWidth, videoHeight)
-            recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264); recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            recorder.setAudioEncodingBitRate(128000); recorder.setAudioSamplingRate(44100); recorder.setOrientationHint(jpegOrientation()); recorder.prepare()
+            if (videoRecordAudio) recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.setVideoEncodingBitRate(videoBitRate)
+            recorder.setVideoFrameRate(videoFrameRate)
+            recorder.setVideoSize(videoWidth, videoHeight)
+            recorder.setVideoEncoder(
+                if (videoUseHevc) MediaRecorder.VideoEncoder.HEVC else MediaRecorder.VideoEncoder.H264
+            )
+            if (videoRecordAudio) {
+                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                recorder.setAudioEncodingBitRate(settings.getInt(CameraSettings.VIDEO_AUDIO_BITRATE, 128_000))
+                recorder.setAudioSamplingRate(48_000)
+            }
+            recorder.setOrientationHint(jpegOrientation())
+            recorder.prepare()
             val encoder = recorder.surface; captureSession?.close(); captureSession = null
             camera.createCaptureSession(listOf(preview, encoder), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
                     if (cameraDevice !== camera || isFinishing) { session.close(); recorder.release(); file.delete(); return }
                     try {
-                        val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(preview); addTarget(encoder); set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO); set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF) }
+                        val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                            addTarget(preview)
+                            addTarget(encoder)
+                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                            videoFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                            set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
+                        }
                         session.setRepeatingRequest(req.build(), null, backgroundHandler); recorder.start(); mediaRecorder = recorder; videoOutputFile = file; videoRecording = true; captureSession = session
                         runOnUiThread { captureButton.isEnabled = true; captureButton.contentDescription = "Hentikan rekaman"; Toast.makeText(this@MainActivity, "Merekam video…", Toast.LENGTH_SHORT).show() }
                     } catch (e: Exception) { session.close(); recorder.release(); file.delete(); createPreviewSession(); runOnUiThread { Toast.makeText(this@MainActivity, "Gagal memulai video: " + e.message, Toast.LENGTH_LONG).show() } }
@@ -1534,9 +1606,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun cycleResolutionSetting() {
         val values = listOf("max", "12", "8", "5")
-        val current = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
+        val current = settings.getString(CameraSettings.PHOTO_RESOLUTION, settings.getString(CameraSettings.RESOLUTION, "max")) ?: "max"
         val next = values[(values.indexOf(current).coerceAtLeast(0) + 1) % values.size]
-        settings.edit().putString(CameraSettings.RESOLUTION, next).apply()
+        settings.edit().putString(CameraSettings.PHOTO_RESOLUTION, next).apply()
         refreshQuickControls()
         closeCamera()
         if (previewView.isAvailable && hasCameraPermission()) openCamera()
@@ -1554,7 +1626,7 @@ class MainActivity : AppCompatActivity() {
         if (!::timerQuickButton.isInitialized) return
         val seconds = settings.getString(CameraSettings.TIMER, "0") ?: "0"
         timerQuickButton.text = if (seconds == "0") "TIMER OFF" else "TIMER ${seconds}s"
-        val resolution = settings.getString(CameraSettings.RESOLUTION, "max") ?: "max"
+        val resolution = settings.getString(CameraSettings.PHOTO_RESOLUTION, settings.getString(CameraSettings.RESOLUTION, "max")) ?: "max"
         resolutionQuickButton.text = resolutionShortLabel(resolution)
         val gridEnabled = settings.getBoolean(CameraSettings.GRID, true)
         gridQuickButton.text = if (gridEnabled) "GRID ON" else "GRID OFF"
@@ -1567,7 +1639,7 @@ class MainActivity : AppCompatActivity() {
     private fun showMoreCameraControls() {
         val timerLabel = if ((settings.getString(CameraSettings.TIMER, "0") ?: "0") == "0") "Timer: nonaktif" else "Timer: aktif"
         val gridLabel = if (settings.getBoolean(CameraSettings.GRID, true)) "Garis komposisi: aktif" else "Garis komposisi: nonaktif"
-        val resolutionLabel = "Resolusi: " + resolutionShortLabel(settings.getString(CameraSettings.RESOLUTION, "max") ?: "max")
+        val resolutionLabel = "Resolusi: " + resolutionShortLabel(settings.getString(CameraSettings.PHOTO_RESOLUTION, settings.getString(CameraSettings.RESOLUTION, "max")) ?: "max")
         val options = arrayOf(timerLabel, resolutionLabel, gridLabel)
         AlertDialog.Builder(this)
             .setTitle("Kontrol kamera lainnya")
