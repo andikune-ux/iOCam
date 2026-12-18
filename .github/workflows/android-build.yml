@@ -255,7 +255,6 @@ jobs:
     if: ${{ always() && (github.ref == 'refs/heads/master' || github.event_name == 'pull_request') }}
     name: CI result summary
     runs-on: ubuntu-latest
-    if: always()
     needs:
       - verify-source
       - motioncam-audit
