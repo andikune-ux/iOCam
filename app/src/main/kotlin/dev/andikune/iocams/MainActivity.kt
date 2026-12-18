@@ -129,6 +129,13 @@ class MainActivity : AppCompatActivity() {
     private var videoRecordAudio = true
     private var videoStabilizationSupported = false
     private var opticalStabilizationSupported = false
+
+    private fun isVideoStabilizationEffective(): Boolean {
+        val withinConservativeProfile = videoWidth.toLong() * videoHeight.toLong() <= 1920L * 1080L &&
+            maxOf(videoWidth, videoHeight) <= 1920 && minOf(videoWidth, videoHeight) <= 1080 && videoFrameRate <= 30
+        return settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) &&
+            videoStabilizationSupported && withinConservativeProfile
+    }
     private var activeJpegSize: android.util.Size? = null
     private var openingCamera = false
     private var capturing = false
@@ -1218,7 +1225,7 @@ class MainActivity : AppCompatActivity() {
                             addTarget(encoder)
                             set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                             videoFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-                            val stabilize = settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) && videoStabilizationSupported
+                            val stabilize = isVideoStabilizationEffective()
                             set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (stabilize) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                             if (stabilize && opticalStabilizationSupported) set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)
                             set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
@@ -1670,7 +1677,11 @@ class MainActivity : AppCompatActivity() {
         if (videoModeEnabled) {
             val codec = if (videoUseHevc) "H.265 / HEVC" else "H.264 / AVC"
             val audio = if (videoRecordAudio) "Audio AAC ${settings.getInt(CameraSettings.VIDEO_AUDIO_BITRATE, 128_000) / 1000} kbps" else "Tanpa audio"
-            val stabilization = if (settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) && videoStabilizationSupported) "Stabilisasi EIS: aktif" else "Stabilisasi EIS: tidak aktif"
+            val stabilization = when {
+                !settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) -> "Stabilisasi EIS: mati"
+                isVideoStabilizationEffective() -> "Stabilisasi EIS: aktif"
+                else -> "Stabilisasi EIS: tidak tersedia untuk profil ini"
+            }
             val details = "Profil rekam saat ini\n${videoWidth} × ${videoHeight} px · ${videoFrameRate} fps\n${videoBitRate / 1_000_000f} Mbps · $codec\n$audio\n$stabilization"
             AlertDialog.Builder(this)
                 .setTitle("Kontrol video")
