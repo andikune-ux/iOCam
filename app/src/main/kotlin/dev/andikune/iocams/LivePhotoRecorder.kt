@@ -7,6 +7,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
+import android.content.pm.PackageManager
+import android.content.Context
 import android.view.Surface
 import java.io.File
 import java.nio.ByteBuffer
@@ -23,6 +25,7 @@ class LivePhotoRecorder(
     private val height: Int,
     private val orientation: Int,
     private val outputFile: File,
+    private val hasAudioPermission: () -> Boolean,
     private val onPostrollComplete: () -> Unit = {},
     private val onComplete: (File, Long) -> Unit,
     private val onError: (String) -> Unit
@@ -71,6 +74,7 @@ class LivePhotoRecorder(
         encoderSurface = video.createInputSurface()
         video.start()
 
+        check(hasAudioPermission()) { "Izin mikrofon belum diberikan" }
         val sampleRate = 44100
         val channelConfig = AudioFormat.CHANNEL_IN_MONO
         val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channelConfig, AudioFormat.ENCODING_PCM_16BIT)
