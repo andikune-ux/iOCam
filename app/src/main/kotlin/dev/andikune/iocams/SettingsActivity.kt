@@ -117,16 +117,25 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.edit().putString(CameraSettings.VIDEO_RESOLUTION, arrayOf("max", "1080", "720", "480")[i]).apply(); recreate()
             }
             divider()
-            choice("Frame rate", "${prefs.getInt(CameraSettings.VIDEO_FPS, 30)} fps", arrayOf("24 fps", "30 fps", "60 fps")) { i ->
-                prefs.edit().putInt(CameraSettings.VIDEO_FPS, intArrayOf(24, 30, 60)[i]).apply(); recreate()
+            val fpsOptions = supportedVideoFrameRates()
+            val selectedFps = prefs.getInt(CameraSettings.VIDEO_FPS, 30)
+            val fpsValues = (fpsOptions + selectedFps).distinct().sorted()
+            choice("Frame rate", "${selectedFps} fps", fpsValues.map { "$it fps" }.toTypedArray()) { i ->
+                prefs.edit().putInt(CameraSettings.VIDEO_FPS, fpsValues[i]).apply(); recreate()
             }
             divider()
             choice("Bitrate video", videoBitrateLabel(), arrayOf("4 Mbps · Hemat", "6 Mbps · Standar", "10 Mbps · Tinggi", "16 Mbps · Maksimal")) { i ->
                 prefs.edit().putInt(CameraSettings.VIDEO_BITRATE, intArrayOf(4_000_000, 6_000_000, 10_000_000, 16_000_000)[i]).apply(); recreate()
             }
             divider()
-            choice("Codec video", if (prefs.getString(CameraSettings.VIDEO_CODEC, "h264") == "hevc") "H.265 / HEVC" else "H.264 / AVC", arrayOf("H.264 / AVC · Kompatibel", "H.265 / HEVC · Hemat ruang")) { i ->
-                prefs.edit().putString(CameraSettings.VIDEO_CODEC, if (i == 1) "hevc" else "h264").apply(); recreate()
+            val codecOptions = if (isEncoderAvailable("video/hevc")) {
+                arrayOf("H.264 / AVC · Kompatibel", "H.265 / HEVC · Hemat ruang")
+            } else {
+                arrayOf("H.264 / AVC · Kompatibel")
+            }
+            val selectedCodec = if (prefs.getString(CameraSettings.VIDEO_CODEC, "h264") == "hevc" && codecOptions.size > 1) "H.265 / HEVC" else "H.264 / AVC"
+            choice("Codec video", selectedCodec, codecOptions) { i ->
+                prefs.edit().putString(CameraSettings.VIDEO_CODEC, if (codecOptions[i].startsWith("H.265")) "hevc" else "h264").apply(); recreate()
             }
             divider()
             toggle("Rekam audio", "Simpan suara dari mikrofon bersama video", CameraSettings.VIDEO_AUDIO, true)
@@ -308,6 +317,30 @@ class SettingsActivity : AppCompatActivity() {
         "8" -> "Maks. 8 MP"
         "5" -> "Maks. 5 MP"
         else -> "Maksimal tersedia"
+    }
+
+    private fun supportedVideoFrameRates(): List<Int> {
+        val supported = linkedSetOf<Int>()
+        try {
+            val manager = getSystemService(CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            manager.cameraIdList.forEach { id ->
+                val ranges = manager.getCameraCharacteristics(id)
+                    .get(android.hardware.camera2.CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                    .orEmpty()
+                listOf(24, 25, 30, 48, 50, 60, 120, 240).forEach { fps ->
+                    if (ranges.any { it.lower <= fps && it.upper >= fps }) supported.add(fps)
+                }
+            }
+        } catch (_: Exception) { }
+        return supported.sorted().ifEmpty { listOf(30) }
+    }
+
+    private fun isEncoderAvailable(mime: String): Boolean {
+        return try {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+            }
+        } catch (_: Exception) { false }
     }
 
     private fun videoResolutionLabel() = when (prefs.getString(CameraSettings.VIDEO_RESOLUTION, "720")) {
