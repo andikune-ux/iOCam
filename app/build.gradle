@@ -54,6 +54,12 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+
+    // Keep the existing monotonic date-based versionCode so installed builds
+    // can update in place; it remains below Integer.MAX_VALUE.
+    lint {
+        disable 'HighAppVersionCode'
+    }
 }
 
 dependencies {
