@@ -24,10 +24,11 @@ class MediaViewerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val suppliedItems = intent.getStringArrayListExtra(EXTRA_ITEMS)
         val rawUri = intent.getStringExtra(EXTRA_URI)
-        if (rawUri.isNullOrBlank()) { finish(); return }
-        mediaItems = intent.getStringArrayListExtra(EXTRA_ITEMS) ?: arrayListOf(rawUri)
-        currentIndex = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, mediaItems.lastIndex.coerceAtLeast(0))
+        mediaItems = suppliedItems ?: arrayListOfNotNull(rawUri)
+        if (mediaItems.isEmpty()) { finish(); return }
+        currentIndex = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, mediaItems.lastIndex)
         mediaUri = Uri.parse(mediaItems[currentIndex])
         isVideo = contentResolver.getType(mediaUri)?.startsWith("video/") == true || intent.getBooleanExtra(EXTRA_VIDEO, false)
 
