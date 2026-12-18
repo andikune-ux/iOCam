@@ -71,6 +71,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var manualIsoSeekBar: SeekBar
     private lateinit var manualShutterText: TextView
     private lateinit var manualIsoText: TextView
+    private lateinit var exposureCompSeekBar: SeekBar
+    private var exposureCompRange: Range<Int>? = null
+    private var exposureCompensation = 0
     private var manualSensorSupported = false
     private var sensitivityRange: Range<Int>? = null
     private var exposureTimeRange: Range<Long>? = null
@@ -153,6 +156,8 @@ class MainActivity : AppCompatActivity() {
         manualIsoSeekBar = findViewById(R.id.manualControlIsoSeekBar)
         manualShutterText = findViewById(R.id.manualControlShutterSpeedText)
         manualIsoText = findViewById(R.id.manualControlIsoText)
+        exposureCompSeekBar = findViewById(R.id.exposureSeekBar)
+        findViewById<View>(R.id.shadowsLayout).visibility = View.GONE
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
@@ -181,6 +186,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Sensor manual tidak didukung kamera ini.", Toast.LENGTH_SHORT).show()
             } else {
                 manualExposureEnabled = checked
+                exposureCompSeekBar.isEnabled = !checked
                 findViewById<View>(R.id.cameraManualControlFrame).visibility = if (checked) View.VISIBLE else View.GONE
                 updateExposureLabels()
                 updatePreviewExposure()
@@ -188,6 +194,17 @@ class MainActivity : AppCompatActivity() {
         }
         manualShutterSeekBar.setOnSeekBarChangeListener(exposureSeekListener(true))
         manualIsoSeekBar.setOnSeekBarChangeListener(exposureSeekListener(false))
+        exposureCompSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val range = exposureCompRange ?: return
+                exposureCompensation = range.lower + progress
+                exposureCompSeekBar.contentDescription = "Kompensasi eksposur ${exposureCompensation}"
+                updatePreviewExposure()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
 
         // Kontrol manual Camera2 hanya aktif bila sensor mendukung MANUAL_SENSOR.
         findViewById<View>(R.id.manualControlsFrame).visibility = View.VISIBLE
@@ -363,6 +380,17 @@ class MainActivity : AppCompatActivity() {
                 ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true
             sensitivityRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
             exposureTimeRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            exposureCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+            exposureCompensation = 0
+            val compensationRange = exposureCompRange
+            exposureCompSeekBar.isEnabled = compensationRange != null && !manualExposureEnabled
+            if (compensationRange != null) {
+                exposureCompSeekBar.max = compensationRange.upper - compensationRange.lower
+                exposureCompSeekBar.progress = (0 - compensationRange.lower).coerceIn(0, exposureCompSeekBar.max)
+            } else {
+                exposureCompSeekBar.max = 0
+                exposureCompSeekBar.progress = 0
+            }
             manualSensorSupported = manualSensorSupported && sensitivityRange != null && exposureTimeRange != null
             manualControlSwitch.isEnabled = manualSensorSupported
             manualControlSwitch.alpha = if (manualSensorSupported) 1f else 0.45f
@@ -594,6 +622,9 @@ class MainActivity : AppCompatActivity() {
             builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, manualExposureTimeNs)
         } else {
             builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            if (exposureCompRange != null) {
+                builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, exposureCompensation)
+            }
         }
     }
 
