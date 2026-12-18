@@ -583,6 +583,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun focusAtPoint(x: Float, y: Float, viewWidth: Int, viewHeight: Int) {
+        showFocusIndicator(x, y)
         val session = captureSession ?: return
         val builder = previewBuilder ?: return
         val sensor = activeSensorArray ?: return
@@ -614,6 +615,19 @@ class MainActivity : AppCompatActivity() {
         } catch (_: CameraAccessException) {
             Toast.makeText(this, "Fokus sentuh gagal diterapkan.", Toast.LENGTH_SHORT).show()
         }
+    }
+    private fun showFocusIndicator(x: Float, y: Float) {
+        val indicator = findViewById<View>(R.id.focusLockPointFrame)
+        val params = indicator.layoutParams as FrameLayout.LayoutParams
+        params.leftMargin = (x - indicator.width / 2f).toInt().coerceAtLeast(0)
+        params.topMargin = (y - indicator.height / 2f).toInt().coerceAtLeast(0)
+        indicator.layoutParams = params
+        indicator.animate().cancel()
+        indicator.alpha = 1f
+        indicator.visibility = View.VISIBLE
+        indicator.postDelayed({
+            indicator.animate().alpha(0f).setDuration(250L).withEndAction { indicator.visibility = View.INVISIBLE }
+        }, 900L)
     }
     private fun configureManualExposureRanges() {
         val isoRange = sensitivityRange ?: return
