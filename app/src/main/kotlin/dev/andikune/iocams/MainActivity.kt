@@ -531,9 +531,13 @@ class MainActivity : AppCompatActivity() {
             previewHeight = preview.height
         }
 
-        val recorderSizes = map.getOutputSizes(MediaRecorder::class.java)
-            ?.filter { it.width >= 640 && it.height >= 360 && it.width.toFloat() / it.height in 1.70f..1.80f }
+        val allRecorderSizes = map.getOutputSizes(MediaRecorder::class.java)
+            ?.filter { it.width >= 320 && it.height >= 240 }
             .orEmpty()
+        val wideRecorderSizes = allRecorderSizes.filter {
+            it.width.toFloat() / it.height in 1.70f..1.80f
+        }
+        val recorderSizes = wideRecorderSizes.ifEmpty { allRecorderSizes }
         val videoResolution = settings.getString(CameraSettings.VIDEO_RESOLUTION, "720") ?: "720"
         val videoMaxPixels = when (videoResolution) {
             "1080" -> 1920L * 1080L
@@ -541,8 +545,17 @@ class MainActivity : AppCompatActivity() {
             "480" -> 854L * 480L
             else -> Long.MAX_VALUE
         }
-        val videoCandidates = recorderSizes.filter { it.width.toLong() * it.height.toLong() <= videoMaxPixels }
-        val chosenVideo = (videoCandidates.ifEmpty { recorderSizes }).maxByOrNull { it.width.toLong() * it.height.toLong() }
+        val videoCandidates = recorderSizes.filter {
+            it.width.toLong() * it.height.toLong() <= videoMaxPixels
+        }
+        val chosenVideo = if (videoResolution == "max") {
+            recorderSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+        } else {
+            videoCandidates.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                ?: recorderSizes.minByOrNull {
+                    kotlin.math.abs(it.width.toLong() * it.height.toLong() - videoMaxPixels)
+                }
+        }
         if (chosenVideo != null) { videoWidth = chosenVideo.width; videoHeight = chosenVideo.height }
 
         val requestedFps = settings.getInt(CameraSettings.VIDEO_FPS, 30)
