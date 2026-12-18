@@ -583,6 +583,44 @@ class MainActivity : AppCompatActivity() {
             videoFpsRange != null -> videoFpsRange!!.upper
             else -> 30
         }
+
+        // Pastikan profil yang dipilih benar-benar dapat dikodekan oleh encoder AVC.
+        // Jika kombinasi resolusi/FPS tidak tersedia, pilih kombinasi terdekat yang didukung.
+        val availableCameraFps = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
+        val fpsCandidates = (listOf(requestedFps, 30, 25, 24, 48, 50, 60) + availableCameraFps.map { it.upper })
+            .distinct()
+            .filter { rate -> availableCameraFps.any { it.contains(rate) } }
+            .sortedBy { kotlin.math.abs(it - requestedFps) }
+        val compatibleFps = fpsCandidates.firstOrNull { rate ->
+            recorderSizes.any { size ->
+                isVideoEncoderAvailable("video/avc", size.width, size.height, rate) &&
+                    (videoResolution == "max" || size.width.toLong() * size.height.toLong() <= videoMaxPixels)
+            } || recorderSizes.any { size ->
+                isVideoEncoderAvailable("video/avc", size.width, size.height, rate)
+            }
+        }
+        if (compatibleFps != null) {
+            videoFrameRate = compatibleFps
+            videoFpsRange = availableCameraFps.filter { it.contains(compatibleFps) }
+                .minByOrNull { it.upper - it.lower }
+            val encoderCompatibleSizes = recorderSizes.filter { size ->
+                isVideoEncoderAvailable("video/avc", size.width, size.height, compatibleFps)
+            }
+            val preferredSizes = if (videoResolution == "max") encoderCompatibleSizes else
+                encoderCompatibleSizes.filter { it.width.toLong() * it.height.toLong() <= videoMaxPixels }
+            val chosenCompatibleSize = if (preferredSizes.isNotEmpty()) {
+                preferredSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+            } else {
+                encoderCompatibleSizes.minByOrNull {
+                    kotlin.math.abs(it.width.toLong() * it.height.toLong() - videoMaxPixels)
+                }
+            }
+            if (chosenCompatibleSize != null) {
+                videoWidth = chosenCompatibleSize.width
+                videoHeight = chosenCompatibleSize.height
+            }
+        }
+
         videoBitRate = settings.getInt(CameraSettings.VIDEO_BITRATE, 6_000_000)
             .coerceIn(1_000_000, 40_000_000)
         videoUseHevc = settings.getString(CameraSettings.VIDEO_CODEC, "h264") == "hevc" &&
