@@ -168,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         gridQuickButton = findViewById(R.id.gridQuickBtn)
         nightModeButton = findViewById(R.id.nightModeBtn)
         burstModeButton = findViewById(R.id.burstModeBtn)
+        findViewById<TextView>(R.id.moreCameraControlsBtn).setOnClickListener { showMoreCameraControls() }
         videoModeButton = findViewById(R.id.videoModeBtn)
         portraitModeButton = findViewById(R.id.portraitModeBtn)
         livePhotoButton = findViewById(R.id.livePhotoBtn)
@@ -1542,6 +1543,24 @@ class MainActivity : AppCompatActivity() {
         gridQuickButton.setTextColor(if (gridEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         flashButton.text = if (torchEnabled) "FLASH ON" else "FLASH OFF"
         flashButton.setBackgroundResource(if (torchEnabled) R.drawable.bg_control_pill_active else R.drawable.bg_control_pill)
+    }
+
+    private fun showMoreCameraControls() {
+        val timerLabel = if ((settings.getString(CameraSettings.TIMER, "0") ?: "0") == "0") "Timer: nonaktif" else "Timer: aktif"
+        val gridLabel = if (settings.getBoolean(CameraSettings.GRID, true)) "Garis komposisi: aktif" else "Garis komposisi: nonaktif"
+        val resolutionLabel = "Resolusi: " + resolutionShortLabel(settings.getString(CameraSettings.RESOLUTION, "max") ?: "max")
+        val options = arrayOf(timerLabel, resolutionLabel, gridLabel)
+        AlertDialog.Builder(this)
+            .setTitle("Kontrol kamera lainnya")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> timerQuickButton.performClick()
+                    1 -> resolutionQuickButton.performClick()
+                    2 -> gridQuickButton.performClick()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun applyDisplaySettings() {
