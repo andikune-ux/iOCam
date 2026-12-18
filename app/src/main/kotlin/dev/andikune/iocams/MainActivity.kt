@@ -143,6 +143,7 @@ class MainActivity : AppCompatActivity() {
     private var previewHeight = 960
     private var lastPhotoUri: Uri? = null
     private var modeSwipeStartX = 0f
+    private var modeSessionGeneration = 0
 
     private val surfaceListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
@@ -679,25 +680,59 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { false }
     }
 
+    /**
+     * Rebuilds the active Camera2 session for the selected capture mode.
+     * Photo keeps the JPEG/Live Photo outputs; Video uses a dedicated
+     * RECORD-template preview pipeline and adds the encoder only when recording.
+     */
     private fun createPreviewSession() {
         val camera = cameraDevice ?: return
         val texture = previewView.surfaceTexture ?: return
-        val readerSurface = imageReader?.surface ?: return
+        if (!texture.isReleased) {
+            // The TextureView owns the SurfaceTexture; only the Surface wrapper is managed here.
+        }
         try {
             texture.setDefaultBufferSize(previewWidth, previewHeight)
             configureTransform(previewView.width, previewView.height)
-            val surface = Surface(texture)
-            previewSurface = surface
-            val liveRecorder = livePhotoRecorder
-            val liveSurface = liveRecorder?.inputSurface
-            val outputs = mutableListOf(surface, readerSurface)
-            if (liveSurface != null) outputs.add(liveSurface)
-            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+            val surface = previewSurface?.takeIf { it.isValid } ?: Surface(texture).also { previewSurface = it }
+            val generation = ++modeSessionGeneration
+            captureSession?.close()
+            captureSession = null
+
+            val videoSession = videoModeEnabled
+            val liveRecorder = if (videoSession) null else livePhotoRecorder
+            val outputs = mutableListOf(surface)
+            if (videoSession) {
+                // Video preview is configured independently from the still-capture pipeline.
+            } else {
+                val readerSurface = imageReader?.surface ?: return
+                outputs.add(readerSurface)
+                liveRecorder?.inputSurface?.let { outputs.add(it) }
+            }
+
+            val request = camera.createCaptureRequest(
+                if (videoSession) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW
+            ).apply {
                 addTarget(surface)
-                if (liveSurface != null) addTarget(liveSurface)
-                applySceneMode(this)
-                applyExposureControls(this)
-                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                if (videoSession) {
+                    set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                    videoFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                    val stabilize = isVideoStabilizationEffective()
+                    set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        if (stabilize) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                        else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                    )
+                    if (stabilize && opticalStabilizationSupported) {
+                        set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+                    }
+                } else {
+                    liveRecorder?.inputSurface?.let { addTarget(it) }
+                    applySceneMode(this)
+                    applyExposureControls(this)
+                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                }
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
             previewBuilder = request
@@ -705,7 +740,9 @@ class MainActivity : AppCompatActivity() {
                 outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
-                        if (cameraDevice !== camera || liveRecorder !== livePhotoRecorder) {
+                        if (cameraDevice !== camera || generation != modeSessionGeneration ||
+                            videoSession != videoModeEnabled || liveRecorder !== if (videoSession) null else livePhotoRecorder
+                        ) {
                             session.close()
                             return
                         }
@@ -713,6 +750,8 @@ class MainActivity : AppCompatActivity() {
                         try {
                             session.setRepeatingRequest(request.build(), null, backgroundHandler)
                         } catch (error: CameraAccessException) {
+                            session.close()
+                            if (captureSession === session) captureSession = null
                             runOnUiThread {
                                 Toast.makeText(this@MainActivity, "Preview kamera gagal dimulai.", Toast.LENGTH_LONG).show()
                             }
@@ -721,25 +760,31 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
                         session.close()
-                        if (liveRecorder !== livePhotoRecorder) return
-                        if (livePhotoRecorder != null) {
+                        if (generation != modeSessionGeneration) return
+                        if (liveRecorder != null && liveRecorder === livePhotoRecorder) {
                             livePhotoRecorder?.abort()
                             livePhotoRecorder = null
                             livePhotoEnabled = false
                             runOnUiThread {
                                 livePhotoButton.text = "LIVE PHOTO OFF"
                                 livePhotoButton.setTextColor(getColor(R.color.white))
-                                Toast.makeText(this@MainActivity, "Kamera perangkat tidak mendukung Live Photo bersama preview dan JPEG.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@MainActivity, "Live Photo tidak didukung bersama output kamera yang tersedia.", Toast.LENGTH_LONG).show()
                             }
                             createPreviewSession()
                         } else {
-                            runOnUiThread { Toast.makeText(this@MainActivity, "Konfigurasi preview kamera gagal.", Toast.LENGTH_LONG).show() }
+                            runOnUiThread {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    if (videoSession) "Konfigurasi preview video tidak didukung perangkat." else "Konfigurasi preview foto gagal.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
                     }
                 },
                 backgroundHandler
             )
-        } catch (error: CameraAccessException) {
+        } catch (error: Exception) {
             Toast.makeText(this, "Gagal menyiapkan preview: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
@@ -959,26 +1004,45 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private fun stopPhotoOnlyFeaturesForModeSwitch() {
+        if (livePhotoEnabled) {
+            // The pending shutter asset is guarded by canChangeCaptureMode().
+            captureSession?.close()
+            captureSession = null
+            livePhotoRecorder?.abort()
+            livePhotoRecorder = null
+            livePhotoEnabled = false
+            livePhotoButton.text = "LIVE PHOTO OFF"
+            livePhotoButton.setTextColor(getColor(R.color.white))
+        }
+        if (burstModeEnabled) burstModeEnabled = false
+        if (nightModeEnabled) nightModeEnabled = false
+        if (manualExposureEnabled) {
+            manualExposureEnabled = false
+            if (::manualControlSwitch.isInitialized) manualControlSwitch.isChecked = false
+            if (::exposureCompSeekBar.isInitialized) exposureCompSeekBar.isEnabled = true
+            if (::cameraManualControlFrame.isInitialized) findViewById<View>(R.id.cameraManualControlFrame).visibility = View.GONE
+        }
+        refreshQuickControls()
+    }
+
     private fun selectVideoMode() {
         if (!canChangeCaptureMode()) return
-        if (livePhotoEnabled) {
-            Toast.makeText(this, "Matikan Live Photo sebelum memakai video.", Toast.LENGTH_SHORT).show()
-            return
-        }
+        val changed = !videoModeEnabled
+        stopPhotoOnlyFeaturesForModeSwitch()
         videoModeEnabled = true
         portraitModeEnabled = false
-        nightModeEnabled = false
-        if (manualExposureEnabled) manualControlSwitch.isChecked = false
         updateCaptureModeUi()
-        updatePreviewExposure()
+        if (changed) createPreviewSession()
     }
 
     private fun selectPhotoMode() {
         if (!canChangeCaptureMode()) return
+        val changed = videoModeEnabled || portraitModeEnabled
         videoModeEnabled = false
         portraitModeEnabled = false
         updateCaptureModeUi()
-        updatePreviewExposure()
+        if (changed) createPreviewSession() else updatePreviewExposure()
     }
 
     private fun selectPortraitMode() {
@@ -987,16 +1051,12 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Mode Potret tidak didukung sensor kamera ini.", Toast.LENGTH_SHORT).show()
             return
         }
-        if (livePhotoEnabled) {
-            Toast.makeText(this, "Matikan Live Photo sebelum memakai Potret.", Toast.LENGTH_SHORT).show()
-            return
-        }
+        val changed = !portraitModeEnabled || videoModeEnabled
+        stopPhotoOnlyFeaturesForModeSwitch()
         videoModeEnabled = false
         portraitModeEnabled = true
-        nightModeEnabled = false
-        if (manualExposureEnabled) manualControlSwitch.isChecked = false
         updateCaptureModeUi()
-        updatePreviewExposure()
+        if (changed) createPreviewSession()
     }
 
     private fun updateCaptureModeUi() {
