@@ -31,7 +31,7 @@ import androidx.core.content.ContextCompat
  * Android 10+, where the app can access media it owns.
  */
 class GalleryActivity : AppCompatActivity() {
-    private data class MediaItem(val uri: Uri, val isVideo: Boolean, val id: Long)
+    private data class MediaItem(val uri: Uri, val isVideo: Boolean, val id: Long, val dateAdded: Long)
     private val items = mutableListOf<MediaItem>()
     private lateinit var adapter: GalleryAdapter
 
@@ -84,13 +84,6 @@ class GalleryActivity : AppCompatActivity() {
         }
         header.addView(refresh, LinearLayout.LayoutParams(dp(44), dp(48)))
         root.addView(header)
-        val tabs = TextView(this).apply {
-            text = "Semua     Foto     Video"
-            textSize = 13f
-            setTextColor(0xFFCCCCCC.toInt())
-            setPadding(dp(18), dp(4), dp(18), dp(12))
-        }
-        root.addView(tabs)
         val grid = GridView(this).apply {
             numColumns = 3
             verticalSpacing = dp(2)
@@ -109,17 +102,16 @@ class GalleryActivity : AppCompatActivity() {
         items.clear()
         queryCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false)
         queryCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
-        items.sortByDescending { item ->
-            runCatching {
-                contentResolver.query(item.uri, arrayOf(MediaStore.MediaColumns.DATE_ADDED), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getLong(0) else 0L } ?: 0L
-            }.getOrDefault(0L)
-        }
+        items.sortByDescending { it.dateAdded }
         if (::adapter.isInitialized) adapter.notifyDataSetChanged()
     }
 
     private fun queryCollection(collection: Uri, isVideo: Boolean) {
-        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATA)
+        val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_ADDED)
+        } else {
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DATE_ADDED)
+        }
         val selection: String
         val args: Array<String>
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -132,9 +124,10 @@ class GalleryActivity : AppCompatActivity() {
         val sort = "${MediaStore.MediaColumns.DATE_ADDED} DESC"
         contentResolver.query(collection, projection, selection, args, sort)?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
-                items.add(MediaItem(ContentUris.withAppendedId(collection, id), isVideo, id))
+                items.add(MediaItem(ContentUris.withAppendedId(collection, id), isVideo, id, cursor.getLong(dateColumn)))
             }
         }
     }
