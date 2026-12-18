@@ -33,7 +33,9 @@ import androidx.core.content.ContextCompat
 class GalleryActivity : AppCompatActivity() {
     private data class MediaItem(val uri: Uri, val isVideo: Boolean, val id: Long, val dateAdded: Long)
     private val items = mutableListOf<MediaItem>()
+    private var filter = 0
     private lateinit var adapter: GalleryAdapter
+    private val filterViews = mutableListOf<TextView>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +86,23 @@ class GalleryActivity : AppCompatActivity() {
         }
         header.addView(refresh, LinearLayout.LayoutParams(dp(44), dp(48)))
         root.addView(header)
+        val filters = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        listOf("Semua", "Foto", "Video").forEachIndexed { index, label ->
+            val chip = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { filter = index; updateFilters(); adapter.notifyDataSetChanged() }
+            }
+            filterViews.add(chip)
+            filters.addView(chip, LinearLayout.LayoutParams(0, dp(38), 1f))
+        }
+        root.addView(filters)
         val grid = GridView(this).apply {
             numColumns = 3
             verticalSpacing = dp(2)
@@ -93,8 +112,13 @@ class GalleryActivity : AppCompatActivity() {
         }
         adapter = GalleryAdapter()
         grid.adapter = adapter
-        grid.setOnItemClickListener { _, _, position, _ -> openItem(items[position]) }
+        grid.setOnItemClickListener { _, _, position, _ -> openItem(visibleItems()[position]) }
+        grid.setOnItemLongClickListener { _, _, position, _ ->
+            showActions(visibleItems()[position])
+            true
+        }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+        updateFilters()
         setContentView(root)
     }
 
@@ -132,6 +156,64 @@ class GalleryActivity : AppCompatActivity() {
         }
     }
 
+    private fun visibleItems(): List<MediaItem> = when (filter) {
+        1 -> items.filter { !it.isVideo }
+        2 -> items.filter { it.isVideo }
+        else -> items
+    }
+
+    private fun updateFilters() {
+        filterViews.forEachIndexed { index, view ->
+            val selected = index == filter
+            view.setTextColor(if (selected) 0xFF101010.toInt() else -1)
+            view.setBackgroundColor(if (selected) -1 else 0xFF303030.toInt())
+        }
+    }
+
+    private fun showActions(item: MediaItem) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setItems(arrayOf("Bagikan", "Detail", "Hapus")) { _, choice ->
+                when (choice) {
+                    0 -> shareItem(item)
+                    1 -> showDetails(item)
+                    2 -> androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Hapus media?")
+                        .setMessage("File akan dihapus dari DCIM/iOCam.")
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Hapus") { _, _ ->
+                            try {
+                                if (contentResolver.delete(item.uri, null, null) > 0) {
+                                    loadMedia()
+                                    Toast.makeText(this, "Media dihapus.", Toast.LENGTH_SHORT).show()
+                                }
+                            } catch (_: SecurityException) {
+                                Toast.makeText(this, "Izin menghapus media ditolak.", Toast.LENGTH_LONG).show()
+                            }
+                        }.show()
+                }
+            }.show()
+    }
+
+    private fun shareItem(item: MediaItem) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = if (item.isVideo) "video/*" else "image/*"
+            putExtra(Intent.EXTRA_STREAM, item.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, "Bagikan media"))
+    }
+
+    private fun showDetails(item: MediaItem) {
+        val columns = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE)
+        val message = contentResolver.query(item.uri, columns, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME))
+                val size = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE))
+                "Nama: $name\nUkuran: ${android.text.format.Formatter.formatShortFileSize(this, size)}"
+            } else item.uri.toString()
+        } ?: item.uri.toString()
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Detail media").setMessage(message).setPositiveButton("Tutup", null).show()
+    }
+
     private fun openItem(item: MediaItem) {
         startActivity(Intent(this, MediaViewerActivity::class.java).apply {
             putExtra(MediaViewerActivity.EXTRA_URI, item.uri.toString())
@@ -146,9 +228,9 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     private inner class GalleryAdapter : BaseAdapter() {
-        override fun getCount() = items.size
-        override fun getItem(position: Int) = items[position]
-        override fun getItemId(position: Int) = items[position].id
+        override fun getCount() = visibleItems().size
+        override fun getItem(position: Int) = visibleItems()[position]
+        override fun getItemId(position: Int) = visibleItems()[position].id
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val frame = (convertView as? FrameLayout) ?: FrameLayout(this@GalleryActivity).apply {
@@ -158,7 +240,7 @@ class GalleryActivity : AppCompatActivity() {
                 it.scaleType = ImageView.ScaleType.CENTER_CROP
                 frame.addView(it, FrameLayout.LayoutParams(-1, -1))
             }
-            val item = items[position]
+            val item = visibleItems()[position]
             image.setImageBitmap(loadThumbnail(item))
             return frame
         }
