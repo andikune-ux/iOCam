@@ -900,8 +900,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openGallery() {
-        startActivity(Intent(this, GalleryActivity::class.java))
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        try {
+            data class GalleryMedia(val uri: Uri, val mimeType: String, val date: Long)
+            val candidates = mutableListOf<GalleryMedia>()
+            val collections = listOf(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "image/*",
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "video/*"
+            )
+            val folder = settings.getString(CameraSettings.FOLDER, "iOCam") ?: "iOCam"
+            collections.forEach { (collection, mimeType) ->
+                val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
+                val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                } else {
+                    "${MediaStore.MediaColumns.DATA} LIKE ?"
+                }
+                val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    arrayOf("%DCIM/$folder%")
+                } else {
+                    arrayOf("%/DCIM/$folder/%")
+                }
+                contentResolver.query(collection, projection, selection, args,
+                    "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
+                        val date = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED))
+                        candidates.add(GalleryMedia(Uri.withAppendedPath(collection, id.toString()), mimeType, date))
+                    }
+                }
+            }
+            val latest = candidates.maxByOrNull { it.date }
+            if (latest == null) {
+                val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "image/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                startActivity(Intent.createChooser(picker, "Buka aplikasi galeri"))
+                return
+            }
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(latest.uri, latest.mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(viewIntent, "Buka dengan aplikasi galeri"))
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "Tidak ada aplikasi galeri yang tersedia.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Galeri tidak dapat dibuka: ${error.message}", Toast.LENGTH_LONG).show()
+        }
     }
     private fun toggleLivePhotoMode() {
         if (videoRecording || videoModeEnabled) { Toast.makeText(this, "Live Photo hanya tersedia pada mode foto.", Toast.LENGTH_SHORT).show(); return }
