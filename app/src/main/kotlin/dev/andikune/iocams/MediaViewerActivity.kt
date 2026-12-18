@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -17,13 +19,17 @@ import androidx.appcompat.app.AppCompatActivity
 class MediaViewerActivity : AppCompatActivity() {
     private lateinit var mediaUri: Uri
     private var isVideo = false
+    private var mediaItems = arrayListOf<String>()
+    private var currentIndex = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val rawUri = intent.getStringExtra(EXTRA_URI)
         if (rawUri.isNullOrBlank()) { finish(); return }
-        mediaUri = Uri.parse(rawUri)
-        isVideo = intent.getBooleanExtra(EXTRA_VIDEO, false)
+        mediaItems = intent.getStringArrayListExtra(EXTRA_ITEMS) ?: arrayListOf(rawUri)
+        currentIndex = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, mediaItems.lastIndex.coerceAtLeast(0))
+        mediaUri = Uri.parse(mediaItems[currentIndex])
+        isVideo = contentResolver.getType(mediaUri)?.startsWith("video/") == true || intent.getBooleanExtra(EXTRA_VIDEO, false)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -66,6 +72,22 @@ class MediaViewerActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         }
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        val swipeDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val start = e1 ?: return false
+                val dx = e2.x - start.x
+                if (kotlin.math.abs(dx) < dp(64) || kotlin.math.abs(velocityX) < 350f) return false
+                val next = if (dx < 0) currentIndex + 1 else currentIndex - 1
+                if (next !in mediaItems.indices) return false
+                currentIndex = next
+                mediaUri = Uri.parse(mediaItems[currentIndex])
+                isVideo = contentResolver.getType(mediaUri)?.startsWith("video/") == true
+                recreate()
+                return true
+            }
+        })
+        frame.setOnTouchListener { _, event -> swipeDetector.onTouchEvent(event) }
 
         val actions = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -130,5 +152,7 @@ class MediaViewerActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URI = "media_uri"
         const val EXTRA_VIDEO = "media_video"
+        const val EXTRA_ITEMS = "media_items"
+        const val EXTRA_INDEX = "media_index"
     }
 }
