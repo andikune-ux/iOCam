@@ -70,7 +70,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var burstModeButton: TextView
     private lateinit var videoModeButton: TextView
     private lateinit var portraitModeButton: TextView
-    private lateinit var galleryModeButton: TextView
     private lateinit var livePhotoButton: TextView
     private lateinit var manualControlSwitch: Switch
     private lateinit var manualShutterSeekBar: SeekBar
@@ -170,7 +169,6 @@ class MainActivity : AppCompatActivity() {
         burstModeButton = findViewById(R.id.burstModeBtn)
         videoModeButton = findViewById(R.id.videoModeBtn)
         portraitModeButton = findViewById(R.id.portraitModeBtn)
-        galleryModeButton = findViewById(R.id.galleryModeBtn)
         livePhotoButton = findViewById(R.id.livePhotoBtn)
         manualControlSwitch = findViewById(R.id.manualControlSwitch)
         manualShutterSeekBar = findViewById(R.id.manualControlShutterSpeedSeekBar)
@@ -193,7 +191,6 @@ class MainActivity : AppCompatActivity() {
         videoModeButton.setOnClickListener { selectVideoMode() }
         findViewById<View>(R.id.zslModeBtn).setOnClickListener { selectPhotoMode() }
         portraitModeButton.setOnClickListener { selectPortraitMode() }
-        galleryModeButton.setOnClickListener { openGallery() }
         livePhotoButton.setOnClickListener { toggleLivePhotoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
@@ -203,7 +200,7 @@ class MainActivity : AppCompatActivity() {
             applyDisplaySettings()
         }
         capturePreview.visibility = View.GONE
-        capturePreview.setOnClickListener { openLastPhoto() }
+        capturePreview.setOnClickListener { openGallery() }
         manualControlSwitch.setOnCheckedChangeListener { _, checked ->
             if (checked && !manualSensorSupported) {
                 manualControlSwitch.isChecked = false
