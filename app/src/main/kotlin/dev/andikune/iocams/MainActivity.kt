@@ -560,7 +560,7 @@ class MainActivity : AppCompatActivity() {
         videoBitRate = settings.getInt(CameraSettings.VIDEO_BITRATE, 6_000_000)
             .coerceIn(1_000_000, 40_000_000)
         videoUseHevc = settings.getString(CameraSettings.VIDEO_CODEC, "h264") == "hevc" &&
-            Build.VERSION.SDK_INT >= 24 && isVideoEncoderAvailable("video/hevc")
+            Build.VERSION.SDK_INT >= 24 && isVideoEncoderAvailable("video/hevc", videoWidth, videoHeight, videoFrameRate)
         videoRecordAudio = settings.getBoolean(CameraSettings.VIDEO_AUDIO, true)
 
         val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)
@@ -603,10 +603,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isVideoEncoderAvailable(mime: String): Boolean {
+    private fun isVideoEncoderAvailable(mime: String, width: Int, height: Int, fps: Int): Boolean {
         return try {
             android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-                info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+                if (!info.isEncoder) return@any false
+                val type = info.supportedTypes.firstOrNull { it.equals(mime, ignoreCase = true) }
+                    ?: return@any false
+                val caps = info.getCapabilitiesForType(type).videoCapabilities ?: return@any false
+                caps.areSizeAndRateSupported(width, height, fps.toDouble())
             }
         } catch (_: Exception) { false }
     }
@@ -1156,7 +1160,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestVideoRecording() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO) else startVideoRecording()
+        if (videoRecordAudio && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+        } else {
+            startVideoRecording()
+        }
     }
     @SuppressLint("MissingPermission")
     private fun startVideoRecording() {
