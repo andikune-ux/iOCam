@@ -11,6 +11,11 @@ permissions:
   contents: read
   actions: read
 
+# A newer push supersedes queued/running CI for the same branch.
+concurrency:
+  group: iocam-android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 # Source validation is the only shared prerequisite. APK build, tests, lint,
 # and the MotionCam dependency audit then run as independent parallel jobs.
 
