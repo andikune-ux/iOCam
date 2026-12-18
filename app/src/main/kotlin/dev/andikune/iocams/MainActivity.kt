@@ -884,7 +884,20 @@ class MainActivity : AppCompatActivity() {
         videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         findViewById<TextView>(R.id.zslModeBtn).setTextColor(if (!videoModeEnabled && !portraitModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         portraitModeButton.setTextColor(if (portraitModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        animateModeTab(videoModeButton, videoModeEnabled)
+        animateModeTab(findViewById(R.id.zslModeBtn), !videoModeEnabled && !portraitModeEnabled)
+        animateModeTab(portraitModeButton, portraitModeEnabled)
         captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else if (portraitModeEnabled) "Ambil foto potret" else "Ambil foto"
+    }
+
+    private fun animateModeTab(view: View, selected: Boolean) {
+        view.animate().cancel()
+        view.animate()
+            .alpha(if (selected) 1f else 0.72f)
+            .scaleX(if (selected) 1.06f else 1f)
+            .scaleY(if (selected) 1.06f else 1f)
+            .setDuration(160L)
+            .start()
     }
 
     private fun refreshLatestMediaThumbnail() {
