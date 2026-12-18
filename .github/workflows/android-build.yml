@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   verify-source:
-    if: github.ref == 'refs/heads/master' || github.event_name == 'pull_request'
+    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
     name: Verify source and pinned MotionCam
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -252,7 +252,7 @@ jobs:
           retention-days: 14
  
   ci-summary:
-    if: always() && (github.ref == 'refs/heads/master' || github.event_name == 'pull_request')
+    if: ${{ always() && (github.ref == 'refs/heads/master' || github.event_name == 'pull_request') }}
     name: CI result summary
     runs-on: ubuntu-latest
     if: always()
