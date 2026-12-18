@@ -254,6 +254,20 @@ class GalleryActivity : AppCompatActivity() {
             }
             val item = visibleItems()[position]
             image.setImageBitmap(loadThumbnail(item))
+            var favoriteMark = frame.findViewWithTag<TextView>("favorite_mark")
+            if (favoriteMark == null) {
+                favoriteMark = TextView(this@GalleryActivity).apply {
+                    tag = "favorite_mark"
+                    text = "★"
+                    textSize = 20f
+                    setTextColor(0xFFFFD54F.toInt())
+                    setShadowLayer(4f, 1f, 1f, 0xFF000000.toInt())
+                    gravity = Gravity.TOP or Gravity.END
+                    setPadding(0, dp(4), dp(6), 0)
+                }
+                frame.addView(favoriteMark, FrameLayout.LayoutParams(-1, -1))
+            }
+            favoriteMark.visibility = if (isFavorite(item)) View.VISIBLE else View.GONE
             frame.contentDescription = if (isFavorite(item)) "Favorit" else if (item.isVideo) "Video" else "Foto"
             return frame
         }
