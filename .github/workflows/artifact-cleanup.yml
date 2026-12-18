@@ -1,28 +1,28 @@
 name: iOCam Artifact Cleanup
 
 on:
-  workflow_run:
-    workflows: ["iOCam Android Build"]
-    types: [completed]
+  # Daily at 00:00 WIB (17:00 UTC), plus manual execution.
+  # No workflow_run trigger: keep a safe window for the release publisher
+  # to download artifacts from the completed Android CI run.
   schedule:
-    # Every 3 hours, starting 00:00 WIB (17:00 UTC on the previous day).
-    - cron: "0 17,20,23,2,5,8,11,14 * * *"
+    - cron: "0 17 * * *"
   workflow_dispatch:
-
-concurrency:
-  group: iocam-artifact-cleanup
-  cancel-in-progress: false
 
 permissions:
   actions: write
   contents: read
 
+concurrency:
+  group: iocam-artifact-cleanup
+  cancel-in-progress: false
+
 jobs:
   cleanup:
-    name: Keep the 3 newest artifacts
+    name: Keep latest 3 artifacts per type
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Delete obsolete workflow artifacts
+      - name: Delete expired and older artifacts
         uses: actions/github-script@v7
         with:
           script: |
@@ -31,36 +31,64 @@ jobs:
               github.rest.actions.listArtifactsForRepo,
               { owner, repo, per_page: 100 }
             );
-            artifacts.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
               { owner, repo, per_page: 100 }
             );
+
+            // Do not clean while a release publisher is queued or running.
+            const publisherActive = runs.some(run =>
+              run.name === "Publish iOCam Release" &&
+              ["queued", "in_progress", "waiting", "requested", "pending"].includes(run.status)
+            );
+            if (publisherActive) {
+              core.notice("Release publisher is active; cleanup skipped to protect its source artifacts.");
+              return;
+            }
+
             const activeRunIds = new Set(
-              runs.filter(run => ['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(run.status))
-                   .map(run => run.id)
+              runs.filter(run =>
+                ["queued", "in_progress", "waiting", "requested", "pending"].includes(run.status)
+              ).map(run => run.id)
             );
-            const keepIds = new Set(artifacts.slice(0, 3).map(artifact => artifact.id));
-            const protectedArtifacts = artifacts.filter(artifact =>
-              artifact.workflow_run && activeRunIds.has(artifact.workflow_run.id)
-            );
+
+            const groups = new Map();
             for (const artifact of artifacts) {
-              if (keepIds.has(artifact.id)) continue;
-              if (artifact.workflow_run && activeRunIds.has(artifact.workflow_run.id)) continue;
-              try {
+              if (!groups.has(artifact.name)) groups.set(artifact.name, []);
+              groups.get(artifact.name).push(artifact);
+            }
+
+            let kept = 0;
+            let deleted = 0;
+            for (const [name, items] of groups) {
+              items.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+              let retainedForType = 0;
+
+              for (const artifact of items) {
+                const belongsToActiveRun =
+                  artifact.workflow_run && activeRunIds.has(artifact.workflow_run.id);
+
+                if (belongsToActiveRun) {
+                  kept++;
+                  core.info(`PROTECT ${name} #${artifact.id}: originating workflow is active`);
+                  continue;
+                }
+
+                if (!artifact.expired && retainedForType < 3) {
+                  retainedForType++;
+                  kept++;
+                  core.info(`KEEP ${name} #${artifact.id} (${artifact.created_at})`);
+                  continue;
+                }
+
                 await github.rest.actions.deleteArtifact({
                   owner,
                   repo,
                   artifact_id: artifact.id
                 });
-                core.info(`Deleted ${artifact.name} (#${artifact.id}, ${artifact.size_in_bytes} bytes)`);
-              } catch (error) {
-                if (error.status === 404) {
-                  core.info(`Already deleted by another cleanup run: ${artifact.id}`);
-                  continue;
-                }
-                throw error;
+                deleted++;
+                core.info(`DELETE ${name} #${artifact.id} (${artifact.created_at})`);
               }
             }
-            core.notice(`Artifact cleanup complete. Kept newest 3 artifacts and protected ${protectedArtifacts.length} artifacts from active runs.`);
+
+            core.notice(`Artifact cleanup complete: kept/protected ${kept}, deleted ${deleted}. Retention limit: 3 per artifact type.`);
