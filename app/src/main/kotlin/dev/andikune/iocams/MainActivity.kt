@@ -127,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     private var videoBitRate = 6_000_000
     private var videoUseHevc = false
     private var videoRecordAudio = true
+    private var videoStabilizationSupported = false
     private var activeJpegSize: android.util.Size? = null
     private var openingCamera = false
     private var capturing = false
@@ -464,6 +465,8 @@ class MainActivity : AppCompatActivity() {
             }
             configureManualExposureRanges()
             flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            videoStabilizationSupported = characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+                ?.contains(CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true
             val availableScenes = characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet().orEmpty()
             nightSceneSupported = availableScenes.contains(CaptureRequest.CONTROL_SCENE_MODE_NIGHT)
             portraitSceneSupported = availableScenes.contains(CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT)
@@ -1212,6 +1215,9 @@ class MainActivity : AppCompatActivity() {
                             addTarget(encoder)
                             set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                             videoFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                            val stabilize = settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) && videoStabilizationSupported
+                            set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, if (stabilize) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                            if (stabilize) set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)
                             set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
                         }
                         session.setRepeatingRequest(req.build(), null, backgroundHandler); recorder.start(); mediaRecorder = recorder; videoOutputFile = file; videoRecording = true; captureSession = session
@@ -1658,6 +1664,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMoreCameraControls() {
+        if (videoModeEnabled) {
+            val codec = if (videoUseHevc) "H.265 / HEVC" else "H.264 / AVC"
+            val audio = if (videoRecordAudio) "Audio AAC ${settings.getInt(CameraSettings.VIDEO_AUDIO_BITRATE, 128_000) / 1000} kbps" else "Tanpa audio"
+            val stabilization = if (settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) && videoStabilizationSupported) "Stabilisasi EIS: aktif" else "Stabilisasi EIS: tidak aktif"
+            val details = "Profil rekam saat ini\\n${videoWidth} × ${videoHeight} px · ${videoFrameRate} fps\\n${videoBitRate / 1_000_000f} Mbps · $codec\\n$audio\\n$stabilization"
+            AlertDialog.Builder(this)
+                .setTitle("Kontrol video")
+                .setMessage(details)
+                .setPositiveButton("Pengaturan video") { _, _ ->
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                }
+                .setNegativeButton("Tutup", null)
+                .show()
+            return
+        }
         val timerLabel = if ((settings.getString(CameraSettings.TIMER, "0") ?: "0") == "0") "Timer: nonaktif" else "Timer: aktif"
         val gridLabel = if (settings.getBoolean(CameraSettings.GRID, true)) "Garis komposisi: aktif" else "Garis komposisi: nonaktif"
         val resolutionLabel = "Resolusi: " + resolutionShortLabel(settings.getString(CameraSettings.PHOTO_RESOLUTION, settings.getString(CameraSettings.RESOLUTION, "max")) ?: "max")
