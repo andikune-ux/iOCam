@@ -874,7 +874,7 @@ class MainActivity : AppCompatActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
                     val folder = settings.getString(CameraSettings.FOLDER, "iOCam") ?: "iOCam"
-                    args = arrayOf("%DCIM/$folder%")
+                    args = arrayOf("%DCIM/$folder/%")
                 } else {
                     selection = "${MediaStore.MediaColumns.DATA} LIKE ?"
                     args = arrayOf("%/DCIM/%")
@@ -932,7 +932,8 @@ class MainActivity : AppCompatActivity() {
             val latest = candidates.maxByOrNull { it.date }
             if (latest == null) {
                 val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "image/*"
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
                     addCategory(Intent.CATEGORY_OPENABLE)
                 }
                 startActivity(Intent.createChooser(picker, "Buka aplikasi galeri"))
