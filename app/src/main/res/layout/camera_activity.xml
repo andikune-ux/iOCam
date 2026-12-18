@@ -287,64 +287,101 @@
             <LinearLayout
                 android:id="@+id/captureModeSelection"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:orientation="horizontal"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
                 app:layout_constraintLeft_toLeftOf="parent"
                 app:layout_constraintTop_toTopOf="parent">
 
-                <TextView
-                    android:id="@+id/nightModeBtn"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
+                    android:layout_height="42dp"
                     android:gravity="center"
-                    android:padding="5dp"
-                    android:text="@string/night_mode"
-                    android:textAppearance="@style/MotionCam.TextAppearance.Small"
-                    android:textColor="@color/colorAccent" />
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp">
 
-                <TextView
-                    android:id="@+id/zslModeBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:padding="5dp"
-                    android:text="@string/photo_mode"
-                    android:textAppearance="@style/MotionCam.TextAppearance.Small"
-                    android:textColor="@color/colorAccent"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/videoModeBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="VIDEO"
+                        android:textColor="@color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/videoModeBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:padding="5dp"
-                    android:text="VIDEO"
-                    android:textAppearance="@style/MotionCam.TextAppearance.Small" />
+                    <TextView
+                        android:id="@+id/zslModeBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="FOTO"
+                        android:textColor="@color/accentText"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/livePhotoBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:padding="3dp"
-                    android:text="LIVE"
-                    android:textSize="10sp"
-                    android:textColor="@color/white" />
+                    <TextView
+                        android:id="@+id/portraitModeBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="POTRET"
+                        android:textColor="@color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/burstModeBtn"
+                    <TextView
+                        android:id="@+id/galleryModeBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="GALERI"
+                        android:textColor="@color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
+                    android:layout_height="30dp"
                     android:gravity="center"
-                    android:padding="5dp"
-                    android:text="@string/burst_mode"
-                    android:textAppearance="@style/MotionCam.TextAppearance.Small" />
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <TextView
+                        android:id="@+id/nightModeBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/night_mode"
+                        android:textAppearance="@style/MotionCam.TextAppearance.Small"
+                        android:textColor="@color/colorAccent" />
+
+                    <TextView
+                        android:id="@+id/livePhotoBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="LIVE"
+                        android:textSize="10sp"
+                        android:textColor="@color/white" />
+
+                    <TextView
+                        android:id="@+id/burstModeBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/burst_mode"
+                        android:textAppearance="@style/MotionCam.TextAppearance.Small" />
+                </LinearLayout>
             </LinearLayout>
 
         </androidx.constraintlayout.widget.ConstraintLayout>
