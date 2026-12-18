@@ -3,152 +3,244 @@ name: iOCam Android Build
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
+# Source validation is the only shared prerequisite. APK build, tests, lint,
+# and the MotionCam dependency audit then run as independent parallel jobs.
+
 jobs:
-  build:
-    name: Build, verify, and publish iOCam
+  verify-source:
+    name: Verify source and pinned MotionCam
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
-      - name: Checkout source and pinned native engine
+      - name: Checkout source and pinned submodule
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           submodules: recursive
 
-      - name: Verify pinned MotionCam source
+      - name: Verify pinned MotionCam source and license
         shell: bash
         run: |
           set -euo pipefail
           test -f third_party/motioncam-newlife/LICENSE
           test -f third_party/motioncam-newlife/MotionCam-Android/MotionCam/CMakeLists.txt
-          git -C third_party/motioncam-newlife rev-parse HEAD
+          ACTUAL="$(git -C third_party/motioncam-newlife rev-parse HEAD)"
+          EXPECTED="93b529b554a09e8bc366b19711aee3905cb5346a"
+          test "$ACTUAL" = "$EXPECTED"
           grep -q "GNU GENERAL PUBLIC LICENSE" third_party/motioncam-newlife/LICENSE
+          echo "MotionCam pinned revision verified: $ACTUAL"
 
-      - name: Audit MotionCam native dependency readiness
-        shell: bash
-        run: bash scripts/verify_motioncam_native_deps.sh --report-only
-
-      - name: Verify MotionCam dependency audit documentation
+      - name: Verify native audit tooling and documentation
         shell: bash
         run: |
           set -euo pipefail
+          test -s scripts/verify_motioncam_native_deps.sh
           grep -F "57 active imported static-library targets" MOTIONCAM_NATIVE_DEPENDENCIES.md
           grep -F "Native library compilation/loading in iOCam: not enabled." MOTIONCAM_NATIVE_DEPENDENCIES.md
-          test -s scripts/verify_motioncam_native_deps.sh
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+  motioncam-audit:
+    name: MotionCam native dependency audit
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pinned source
+        uses: actions/checkout@v4
         with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
+          ref: ${{ github.sha }}
+          submodules: recursive
 
-      - name: Install Android SDK packages
+      - name: Report arm64-v8a native dependency readiness
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
-          test -x "$SDKMANAGER"
-          printf 'y\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
-          "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt" >/dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p build-reports
+          bash scripts/verify_motioncam_native_deps.sh --report-only | tee build-reports/motioncam-native-dependencies.txt
 
-      - name: Verify stable iOCam signing certificate
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s signing/iocam-release.keystore.base64
-          base64 --decode signing/iocam-release.keystore.base64 > "$RUNNER_TEMP/iocam-signing.keystore"
-          keytool -list -v -keystore "$RUNNER_TEMP/iocam-signing.keystore" \
-            -storepass android -alias androiddebugkey
-          rm -f "$RUNNER_TEMP/iocam-signing.keystore"
+      - name: Upload MotionCam audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-motioncam-audit
+          path: build-reports/motioncam-native-dependencies.txt
+          if-no-files-found: ignore
+          retention-days: 14
 
-      - name: Run JVM unit tests
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+  debug-apk:
+    name: Build and verify debug APK
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
 
-      - name: Build signed debug APK
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Build debug APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Verify debug APK signature and package
+      - name: Verify debug APK package and permanent certificate
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='dev.andikune.iocams'"
-          sha256sum "$APK"
+          mapfile -d '' APKS < <(find app/build/outputs/apk/debug -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+          EXPECTED_PACKAGE="dev.andikune.iocams"
+          EXPECTED_CERT="b856b08cd6f0ef085d7a43d314a09b5ddcdb1d444110c4214b85afeac545e249"
+          for APK in "${APKS[@]}"; do
+            BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+            grep -F "package: name='$EXPECTED_PACKAGE'" <<< "$BADGING"
+            SIGNATURE="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK")"
+            FINGERPRINT="$(sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' <<< "$SIGNATURE" | head -n1 | tr '[:upper:]' '[:lower:]')"
+            test "$FINGERPRINT" = "$EXPECTED_CERT"
+            sha256sum "$APK"
+          done
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release-apk:
+    name: Build and verify signed release APK
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Verify existing stable signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_SOURCE="signing/iocam-release.keystore.base64"
+          test -s "$KEY_SOURCE"
+          KEYSTORE="$RUNNER_TEMP/iocam-release.keystore"
+          base64 --decode "$KEY_SOURCE" > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey > "$RUNNER_TEMP/iocam-certificate.txt"
+          ACTUAL_CERT="$(sed -nE 's/^[[:space:]]*SHA256:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/iocam-certificate.txt" | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT="b856b08cd6f0ef085d7a43d314a09b5ddcdb1d444110c4214b85afeac545e249"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::Signing certificate differs from the established iOCam certificate. Build stopped to protect update compatibility."
+            exit 1
+          fi
+          echo "Established iOCam signing certificate verified."
 
       - name: Build signed release APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
-      - name: Verify release APK identity, version, and signature
+      - name: Verify release APK package, version, and signature
+        id: verify-release
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
-          grep -F "package: name='dev.andikune.iocams' versionCode='2026121011' versionName='0.2.9'" <<< "$BADGING"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          sha256sum "$APK" | tee "$APK.sha256"
+          mapfile -d '' APKS < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+          EXPECTED_PACKAGE="dev.andikune.iocams"
+          EXPECTED_CERT="b856b08cd6f0ef085d7a43d314a09b5ddcdb1d444110c4214b85afeac545e249"
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle | head -n1)"
+          VERSION_CODE="$(sed -nE "s/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p" app/build.gradle | head -n1)"
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          mkdir -p release-checksums
+          for APK in "${APKS[@]}"; do
+            BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+            grep -F "package: name='$EXPECTED_PACKAGE' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" <<< "$BADGING"
+            SIGNATURE="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK")"
+            FINGERPRINT="$(sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' <<< "$SIGNATURE" | head -n1 | tr '[:upper:]' '[:lower:]')"
+            test "$FINGERPRINT" = "$EXPECTED_CERT"
+            sha256sum "$APK" >> release-checksums/SHA256SUMS.txt
+          done
+          cat release-checksums/SHA256SUMS.txt
 
-      - name: Upload installable APKs
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: iOCam-build-v0.2.9
+          name: iocam-release-apk
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/app-release.apk.sha256
+            app/build/outputs/apk/release/*.apk
+            release-checksums/SHA256SUMS.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
-      - name: Check immutable release tag
-        id: release_gate
-        uses: actions/github-script@v7
+  unit-test:
+    name: Android unit tests
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          script: |
-            const version = '0.2.9';
-            const tag = `v${version}`;
-            const { owner, repo } = context.repo;
-            const head = await github.rest.git.getRef({ owner, repo, ref: 'heads/master' });
-            if (head.data.object.sha !== context.sha) {
-              core.info(`Skipping release for outdated commit ${context.sha}; master is ${head.data.object.sha}.`);
-              core.setOutput('eligible', 'false');
-              return;
-            }
-            try {
-              const existing = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
-              if (existing.data.object.sha !== context.sha) {
-                core.warning(`Release ${tag} already exists at ${existing.data.object.sha}; this source-only integration commit will not move an immutable release tag. Bump versionName and versionCode for the next app release.`);
-                core.setOutput('eligible', 'false');
-                return;
-              }
-              core.info(`Tag ${tag} already points to this exact commit; release assets may be refreshed.`);
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              core.info(`Tag ${tag} does not exist yet; release will create it.`);
-            }
-            core.setOutput('eligible', 'true');
+          ref: ${{ github.sha }}
+          submodules: recursive
 
-      - name: Publish GitHub Release
-        if: steps.release_gate.outputs.eligible == 'true'
-        uses: softprops/action-gh-release@v2
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Run JVM unit tests
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v0.2.9
-          target_commitish: ${{ github.sha }}
-          name: iOCam v0.2.9
-          generate_release_notes: true
-          make_latest: true
-          files: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/app-release.apk.sha256
-          fail_on_unmatched_files: true
+          name: iocam-unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  lint:
+    name: Android lint
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Run Android lint
+        run: ./gradlew --no-daemon --stacktrace :app:lintDebug
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-lint-reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if-no-files-found: ignore
+          retention-days: 14
