@@ -293,7 +293,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         startBackgroundThread()
         applyDisplaySettings()
-        val selectedResolution = settings.getString(CameraSettings.RESOLUTION, "max")
+        val selectedResolution = settings.getString(CameraSettings.PHOTO_RESOLUTION, settings.getString(CameraSettings.RESOLUTION, "max"))
         if (lastConfiguredResolution != null && lastConfiguredResolution != selectedResolution) {
             closeCamera()
         }
