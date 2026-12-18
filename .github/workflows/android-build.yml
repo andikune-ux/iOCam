@@ -34,6 +34,14 @@ jobs:
         shell: bash
         run: bash scripts/verify_motioncam_native_deps.sh --report-only
 
+      - name: Verify MotionCam dependency audit documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F "57 active imported static-library targets" MOTIONCAM_NATIVE_DEPENDENCIES.md
+          grep -F "Native library compilation/loading in iOCam: not enabled." MOTIONCAM_NATIVE_DEPENDENCIES.md
+          test -s scripts/verify_motioncam_native_deps.sh
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
