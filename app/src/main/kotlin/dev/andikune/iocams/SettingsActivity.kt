@@ -15,6 +15,14 @@ import androidx.appcompat.app.AppCompatActivity
 object CameraSettings {
     const val PREFS = "camera_preferences"
     const val RESOLUTION = "resolution"
+    const val PHOTO_RESOLUTION = "photo_resolution"
+    const val PHOTO_ASPECT = "photo_aspect"
+    const val VIDEO_RESOLUTION = "video_resolution"
+    const val VIDEO_FPS = "video_fps"
+    const val VIDEO_BITRATE = "video_bitrate"
+    const val VIDEO_CODEC = "video_codec"
+    const val VIDEO_AUDIO = "video_audio"
+    const val VIDEO_AUDIO_BITRATE = "video_audio_bitrate"
     const val JPEG_QUALITY = "jpeg_quality"
     const val TIMER = "timer"
     const val GRID = "grid"
@@ -88,7 +96,11 @@ class SettingsActivity : AppCompatActivity() {
         section("FOTO")
         card {
             choice("Resolusi foto", resolutionLabel(), arrayOf("Maksimal tersedia", "12 MP", "8 MP", "5 MP")) { i ->
-                prefs.edit().putString(CameraSettings.RESOLUTION, arrayOf("max", "12", "8", "5")[i]).apply(); recreate()
+                prefs.edit().putString(CameraSettings.PHOTO_RESOLUTION, arrayOf("max", "12", "8", "5")[i]).apply(); recreate()
+            }
+            divider()
+            choice("Rasio foto", prefs.getString(CameraSettings.PHOTO_ASPECT, "4:3") ?: "4:3", arrayOf("4:3", "16:9", "1:1")) { i ->
+                prefs.edit().putString(CameraSettings.PHOTO_ASPECT, arrayOf("4:3", "16:9", "1:1")[i]).apply(); recreate()
             }
             divider()
             choice("Kualitas JPEG", "${prefs.getInt(CameraSettings.JPEG_QUALITY, 95)}%", arrayOf("80%", "85%", "90%", "95%", "100%")) { i ->
@@ -97,6 +109,30 @@ class SettingsActivity : AppCompatActivity() {
             divider()
             choice("Timer foto", timerLabel(), arrayOf("Mati", "3 detik", "5 detik", "10 detik")) { i ->
                 prefs.edit().putString(CameraSettings.TIMER, arrayOf("0", "3", "5", "10")[i]).apply(); recreate()
+            }
+        }
+        section("VIDEO")
+        card {
+            choice("Resolusi video", videoResolutionLabel(), arrayOf("Maksimal tersedia", "1080p Full HD", "720p HD", "480p SD")) { i ->
+                prefs.edit().putString(CameraSettings.VIDEO_RESOLUTION, arrayOf("max", "1080", "720", "480")[i]).apply(); recreate()
+            }
+            divider()
+            choice("Frame rate", "${prefs.getInt(CameraSettings.VIDEO_FPS, 30)} fps", arrayOf("24 fps", "30 fps", "60 fps")) { i ->
+                prefs.edit().putInt(CameraSettings.VIDEO_FPS, intArrayOf(24, 30, 60)[i]).apply(); recreate()
+            }
+            divider()
+            choice("Bitrate video", videoBitrateLabel(), arrayOf("4 Mbps · Hemat", "6 Mbps · Standar", "10 Mbps · Tinggi", "16 Mbps · Maksimal")) { i ->
+                prefs.edit().putInt(CameraSettings.VIDEO_BITRATE, intArrayOf(4_000_000, 6_000_000, 10_000_000, 16_000_000)[i]).apply(); recreate()
+            }
+            divider()
+            choice("Codec video", if (prefs.getString(CameraSettings.VIDEO_CODEC, "h264") == "hevc") "H.265 / HEVC" else "H.264 / AVC", arrayOf("H.264 / AVC · Kompatibel", "H.265 / HEVC · Hemat ruang")) { i ->
+                prefs.edit().putString(CameraSettings.VIDEO_CODEC, if (i == 1) "hevc" else "h264").apply(); recreate()
+            }
+            divider()
+            toggle("Rekam audio", "Simpan suara dari mikrofon bersama video", CameraSettings.VIDEO_AUDIO, true)
+            divider()
+            choice("Kualitas audio", videoAudioBitrateLabel(), arrayOf("96 kbps", "128 kbps", "192 kbps")) { i ->
+                prefs.edit().putInt(CameraSettings.VIDEO_AUDIO_BITRATE, intArrayOf(96_000, 128_000, 192_000)[i]).apply(); recreate()
             }
         }
         section("TAMPILAN")
@@ -267,12 +303,28 @@ class SettingsActivity : AppCompatActivity() {
         })
     }
 
-    private fun resolutionLabel() = when (prefs.getString(CameraSettings.RESOLUTION, "max")) {
+    private fun resolutionLabel() = when (prefs.getString(CameraSettings.PHOTO_RESOLUTION, prefs.getString(CameraSettings.RESOLUTION, "max"))) {
         "12" -> "Maks. 12 MP"
         "8" -> "Maks. 8 MP"
         "5" -> "Maks. 5 MP"
         else -> "Maksimal tersedia"
     }
+
+    private fun videoResolutionLabel() = when (prefs.getString(CameraSettings.VIDEO_RESOLUTION, "720")) {
+        "1080" -> "1080p Full HD"
+        "480" -> "480p SD"
+        "max" -> "Maksimal tersedia"
+        else -> "720p HD"
+    }
+
+    private fun videoBitrateLabel() = when (prefs.getInt(CameraSettings.VIDEO_BITRATE, 6_000_000)) {
+        4_000_000 -> "4 Mbps · Hemat"
+        10_000_000 -> "10 Mbps · Tinggi"
+        16_000_000 -> "16 Mbps · Maksimal"
+        else -> "6 Mbps · Standar"
+    }
+
+    private fun videoAudioBitrateLabel() = "${prefs.getInt(CameraSettings.VIDEO_AUDIO_BITRATE, 128_000) / 1000} kbps"
 
     private fun timerLabel(): String {
         val seconds = prefs.getString(CameraSettings.TIMER, "0") ?: "0"
