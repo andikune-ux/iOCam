@@ -688,9 +688,6 @@ class MainActivity : AppCompatActivity() {
     private fun createPreviewSession() {
         val camera = cameraDevice ?: return
         val texture = previewView.surfaceTexture ?: return
-        if (!texture.isReleased) {
-            // The TextureView owns the SurfaceTexture; only the Surface wrapper is managed here.
-        }
         try {
             texture.setDefaultBufferSize(previewWidth, previewHeight)
             configureTransform(previewView.width, previewView.height)
@@ -701,6 +698,7 @@ class MainActivity : AppCompatActivity() {
 
             val videoSession = videoModeEnabled
             val liveRecorder = if (videoSession) null else livePhotoRecorder
+            val expectedLiveRecorder = liveRecorder
             val outputs = mutableListOf(surface)
             if (videoSession) {
                 // Video preview is configured independently from the still-capture pipeline.
@@ -741,7 +739,7 @@ class MainActivity : AppCompatActivity() {
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
                         if (cameraDevice !== camera || generation != modeSessionGeneration ||
-                            videoSession != videoModeEnabled || liveRecorder !== if (videoSession) null else livePhotoRecorder
+                            videoSession != videoModeEnabled || expectedLiveRecorder !== livePhotoRecorder
                         ) {
                             session.close()
                             return
@@ -1021,7 +1019,7 @@ class MainActivity : AppCompatActivity() {
             manualExposureEnabled = false
             if (::manualControlSwitch.isInitialized) manualControlSwitch.isChecked = false
             if (::exposureCompSeekBar.isInitialized) exposureCompSeekBar.isEnabled = true
-            if (::cameraManualControlFrame.isInitialized) findViewById<View>(R.id.cameraManualControlFrame).visibility = View.GONE
+            findViewById<View>(R.id.cameraManualControlFrame).visibility = View.GONE
         }
         refreshQuickControls()
     }
