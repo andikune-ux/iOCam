@@ -84,6 +84,8 @@ class MediaViewerActivity : AppCompatActivity() {
                 currentIndex = next
                 mediaUri = Uri.parse(mediaItems[currentIndex])
                 isVideo = contentResolver.getType(mediaUri)?.startsWith("video/") == true
+                intent.putExtra(EXTRA_INDEX, currentIndex)
+                intent.putExtra(EXTRA_VIDEO, isVideo)
                 recreate()
                 return true
             }
