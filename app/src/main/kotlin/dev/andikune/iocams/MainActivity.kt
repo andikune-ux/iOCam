@@ -859,20 +859,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshLatestMediaThumbnail() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (!::capturePreview.isInitialized) return
         try {
-            val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-            val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED)
-            contentResolver.query(collection, projection, "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf("%DCIM/iOCam%"), "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
-                    val uri = Uri.withAppendedPath(collection, id.toString())
-                    lastPhotoUri = uri
-                    capturePreview.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(160, 160), null))
+            data class LatestMedia(val uri: Uri, val date: Long)
+            val candidates = mutableListOf<LatestMedia>()
+            val collections = listOf(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            )
+            collections.forEach { collection ->
+                val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
+                val selection: String
+                val args: Array<String>
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                    val folder = settings.getString(CameraSettings.FOLDER, "iOCam") ?: "iOCam"
+                    args = arrayOf("%DCIM/$folder%")
+                } else {
+                    selection = "${MediaStore.MediaColumns.DATA} LIKE ?"
+                    args = arrayOf("%/DCIM/%")
+                }
+                contentResolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
+                        val date = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED))
+                        candidates.add(LatestMedia(Uri.withAppendedPath(collection, id.toString()), date))
+                    }
                 }
             }
+            val latest = candidates.maxByOrNull { it.date } ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                capturePreview.setImageBitmap(contentResolver.loadThumbnail(latest.uri, android.util.Size(160, 160), null))
+            } else {
+                capturePreview.setImageURI(latest.uri)
+            }
+            if (latest.uri.toString().contains("/images/")) lastPhotoUri = latest.uri
         } catch (_: Exception) {
-            // Keep the neutral gallery shortcut if media indexing is not available.
+            // Keep the gallery shortcut visible if the media index is unavailable.
         }
     }
 
