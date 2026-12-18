@@ -820,6 +820,7 @@ class MainActivity : AppCompatActivity() {
         nightModeEnabled = false
         if (manualExposureEnabled) manualControlSwitch.isChecked = false
         updateCaptureModeUi()
+        updatePreviewExposure()
     }
 
     private fun selectPhotoMode() {
@@ -827,6 +828,7 @@ class MainActivity : AppCompatActivity() {
         videoModeEnabled = false
         portraitModeEnabled = false
         updateCaptureModeUi()
+        updatePreviewExposure()
     }
 
     private fun selectPortraitMode() {
