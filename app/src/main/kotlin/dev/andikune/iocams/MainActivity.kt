@@ -711,10 +711,11 @@ class MainActivity : AppCompatActivity() {
         val request = previewBuilder ?: return
         val session = captureSession ?: return
         try {
+            applySceneMode(request)
             applyExposureControls(request)
             session.setRepeatingRequest(request.build(), null, backgroundHandler)
         } catch (_: CameraAccessException) {
-            Toast.makeText(this, "Pengaturan eksposur gagal diterapkan.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Pengaturan kamera gagal diterapkan.", Toast.LENGTH_SHORT).show()
         }
     }
     private fun applySceneMode(builder: CaptureRequest.Builder) {
