@@ -2,7 +2,7 @@ name: Publish iOCam Release
 
 on:
   workflow_run:
-    workflows: ["iOCam Android Build"]
+    workflows: ["iOCam Android CI"]
     types: [completed]
     branches: [master]
 
