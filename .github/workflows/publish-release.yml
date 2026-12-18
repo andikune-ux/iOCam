@@ -1,0 +1,90 @@
+name: Publish iOCam Release
+
+on:
+  workflow_run:
+    workflows: ["iOCam Android CI"]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish validated signed APK
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact successful commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Confirm source commit is still the latest master
+        id: preflight
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin master --quiet
+          CURRENT_MASTER="$(git rev-parse origin/master)"
+          if [ "$CURRENT_MASTER" = "$HEAD_SHA" ]; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping outdated build; master has advanced."
+          fi
+
+      - name: Download release APK from successful CI run
+        if: steps.preflight.outputs.eligible == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: iocam-release-apk
+          path: release-assets
+
+      - name: Publish immutable versioned GitHub Release
+        if: steps.preflight.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin master --quiet
+          CURRENT_MASTER="$(git rev-parse origin/master)"
+          if [ "$CURRENT_MASTER" != "$HEAD_SHA" ]; then
+            echo "Master changed before publishing; release skipped."
+            exit 0
+          fi
+
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle | head -n1)"
+          TAG="v$VERSION_NAME"
+          test -n "$VERSION_NAME"
+          mapfile -d '' APKS < <(find release-assets -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+
+          if git fetch origin "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null; then
+            EXISTING_TAG_SHA="$(git rev-parse "$TAG^{commit}")"
+            if [ "$EXISTING_TAG_SHA" != "$HEAD_SHA" ]; then
+              echo "::notice::Immutable tag $TAG already points to $EXISTING_TAG_SHA. It will not be moved."
+              exit 0
+            fi
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "Release $TAG already exists for this exact commit; no replacement attempted."
+              exit 0
+            fi
+            gh release create "$TAG" "${APKS[@]}" release-assets/SHA256SUMS.txt \
+              --verify-tag --title "iOCam $VERSION_NAME" --latest \
+              --notes "Validated iOCam Android release. Commit: $HEAD_SHA."
+          else
+            gh release create "$TAG" "${APKS[@]}" release-assets/SHA256SUMS.txt \
+              --target "$HEAD_SHA" --title "iOCam $VERSION_NAME" --latest \
+              --notes "Validated iOCam Android release. Commit: $HEAD_SHA."
+          fi
