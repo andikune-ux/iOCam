@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
         videoModeButton.setOnClickListener { selectVideoMode() }
         findViewById<View>(R.id.zslModeBtn).setOnClickListener { selectPhotoMode() }
         portraitModeButton.setOnClickListener { selectPortraitMode() }
-        findViewById<View>(R.id.captureModeSelection).setOnTouchListener { _, event ->
+        val modeSwipeListener = View.OnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> modeSwipeStartX = event.x
                 MotionEvent.ACTION_UP -> {
@@ -216,6 +216,10 @@ class MainActivity : AppCompatActivity() {
             }
             false
         }
+        videoModeButton.setOnTouchListener(modeSwipeListener)
+        findViewById<View>(R.id.zslModeBtn).setOnTouchListener(modeSwipeListener)
+        portraitModeButton.setOnTouchListener(modeSwipeListener)
+        findViewById<View>(R.id.panoramaModeBtn).setOnTouchListener(modeSwipeListener)
         livePhotoButton.setOnClickListener { toggleLivePhotoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
