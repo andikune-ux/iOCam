@@ -793,6 +793,7 @@ class MainActivity : AppCompatActivity() {
         val file = File(cacheDir, "iocam_live_" + System.currentTimeMillis() + ".mp4")
         var recorder: LivePhotoRecorder? = null
         val newRecorder = LivePhotoRecorder(videoWidth, videoHeight, jpegOrientation(), file,
+            hasAudioPermission = { androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED },
             onPostrollComplete = {
                 if (livePhotoRecorder === recorder) {
                     captureSession?.close()
