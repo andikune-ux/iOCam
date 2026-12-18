@@ -127,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     private var previewWidth = 1280
     private var previewHeight = 960
     private var lastPhotoUri: Uri? = null
+    private var modeSwipeStartX = 0f
 
     private val surfaceListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
@@ -191,6 +192,30 @@ class MainActivity : AppCompatActivity() {
         videoModeButton.setOnClickListener { selectVideoMode() }
         findViewById<View>(R.id.zslModeBtn).setOnClickListener { selectPhotoMode() }
         portraitModeButton.setOnClickListener { selectPortraitMode() }
+        findViewById<View>(R.id.captureModeSelection).setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> modeSwipeStartX = event.x
+                MotionEvent.ACTION_UP -> {
+                    val delta = event.x - modeSwipeStartX
+                    if (abs(delta) > 64f) {
+                        if (delta < 0f) {
+                            when {
+                                videoModeEnabled -> selectPhotoMode()
+                                portraitModeEnabled -> selectVideoMode()
+                                else -> selectPortraitMode()
+                            }
+                        } else {
+                            when {
+                                videoModeEnabled -> selectPortraitMode()
+                                portraitModeEnabled -> selectPhotoMode()
+                                else -> selectVideoMode()
+                            }
+                        }
+                    }
+                }
+            }
+            false
+        }
         livePhotoButton.setOnClickListener { toggleLivePhotoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
@@ -916,7 +941,7 @@ class MainActivity : AppCompatActivity() {
                     "${MediaStore.MediaColumns.DATA} LIKE ?"
                 }
                 val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    arrayOf("%DCIM/$folder%")
+                    arrayOf("%DCIM/$folder/%")
                 } else {
                     arrayOf("%/DCIM/$folder/%")
                 }
