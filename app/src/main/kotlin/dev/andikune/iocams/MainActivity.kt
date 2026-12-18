@@ -608,7 +608,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun applySceneMode(builder: CaptureRequest.Builder) {
-        if (nightModeEnabled && nightSceneSupported) {
+        if (nightModeEnabled && nightSceneSupported && !manualExposureEnabled) {
             builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
             builder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_NIGHT)
         } else {
