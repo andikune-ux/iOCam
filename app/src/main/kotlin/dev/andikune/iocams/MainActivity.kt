@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         nightModeButton.setOnClickListener { toggleNightMode() }
         burstModeButton.setOnClickListener { toggleBurstMode() }
         videoModeButton.setOnClickListener { toggleVideoMode() }
+        findViewById<View>(R.id.zslModeBtn).setOnClickListener { selectPhotoMode() }
         livePhotoButton.setOnClickListener { toggleLivePhotoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
@@ -186,6 +187,8 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Sensor manual tidak didukung kamera ini.", Toast.LENGTH_SHORT).show()
             } else {
                 manualExposureEnabled = checked
+                if (checked) nightModeEnabled = false
+                updateCaptureModeUi()
                 exposureCompSeekBar.isEnabled = !checked
                 findViewById<View>(R.id.cameraManualControlFrame).visibility = if (checked) View.VISIBLE else View.GONE
                 updateExposureLabels()
@@ -649,6 +652,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleNightMode() {
+        if (manualExposureEnabled) {
+            Toast.makeText(this, "Matikan kontrol manual untuk memakai mode malam.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!nightSceneSupported) {
             Toast.makeText(this, "Mode malam tidak didukung oleh kamera ini.", Toast.LENGTH_SHORT).show()
             return
@@ -711,10 +718,26 @@ class MainActivity : AppCompatActivity() {
     private fun toggleVideoMode() {
         if (livePhotoEnabled) { Toast.makeText(this, "Matikan Live Photo sebelum mengganti mode video.", Toast.LENGTH_SHORT).show(); return }
         if (videoRecording) { Toast.makeText(this, "Hentikan rekaman sebelum mengganti mode.", Toast.LENGTH_SHORT).show(); return }
-        videoModeEnabled = !videoModeEnabled; nightModeButton.isEnabled = !videoModeEnabled; burstModeButton.isEnabled = !videoModeEnabled
-        videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
-        captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else "Ambil foto"
+        videoModeEnabled = !videoModeEnabled
+        updateCaptureModeUi()
         Toast.makeText(this, if (videoModeEnabled) "Mode video" else "Mode foto", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun selectPhotoMode() {
+        if (videoRecording) {
+            Toast.makeText(this, "Hentikan rekaman sebelum kembali ke mode foto.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        videoModeEnabled = false
+        updateCaptureModeUi()
+    }
+
+    private fun updateCaptureModeUi() {
+        nightModeButton.isEnabled = !videoModeEnabled && !manualExposureEnabled
+        burstModeButton.isEnabled = !videoModeEnabled
+        videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        findViewById<TextView>(R.id.zslModeBtn).setTextColor(if (!videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else "Ambil foto"
     }
     private fun toggleLivePhotoMode() {
         if (videoRecording || videoModeEnabled) { Toast.makeText(this, "Live Photo hanya tersedia pada mode foto.", Toast.LENGTH_SHORT).show(); return }
