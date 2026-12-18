@@ -587,7 +587,7 @@ class MainActivity : AppCompatActivity() {
         // Pastikan profil yang dipilih benar-benar dapat dikodekan oleh encoder AVC.
         // Jika kombinasi resolusi/FPS tidak tersedia, pilih kombinasi terdekat yang didukung.
         val availableCameraFps = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
-        val fpsCandidates = (listOf(requestedFps, 30, 25, 24, 48, 50, 60) + availableCameraFps.map { it.upper })
+        val fpsCandidates = listOf(requestedFps, 30, 25, 24, 48, 50, 60)
             .distinct()
             .filter { rate -> availableCameraFps.any { it.contains(rate) } }
             .sortedBy { kotlin.math.abs(it - requestedFps) }
