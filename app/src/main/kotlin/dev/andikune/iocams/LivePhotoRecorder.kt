@@ -7,8 +7,6 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
-import android.content.pm.PackageManager
-import android.content.Context
 import android.view.Surface
 import java.io.File
 import java.nio.ByteBuffer
@@ -62,6 +60,7 @@ class LivePhotoRecorder(
         get() = encoderSurface ?: throw IllegalStateException("Encoder belum disiapkan")
 
     fun start() {
+        check(hasAudioPermission()) { "Izin mikrofon belum diberikan" }
         val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         videoCodec = video
         val videoConfig = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
@@ -74,7 +73,6 @@ class LivePhotoRecorder(
         encoderSurface = video.createInputSurface()
         video.start()
 
-        check(hasAudioPermission()) { "Izin mikrofon belum diberikan" }
         val sampleRate = 44100
         val channelConfig = AudioFormat.CHANNEL_IN_MONO
         val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channelConfig, AudioFormat.ENCODING_PCM_16BIT)
