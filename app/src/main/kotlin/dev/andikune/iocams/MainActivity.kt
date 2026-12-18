@@ -1668,7 +1668,7 @@ class MainActivity : AppCompatActivity() {
             val codec = if (videoUseHevc) "H.265 / HEVC" else "H.264 / AVC"
             val audio = if (videoRecordAudio) "Audio AAC ${settings.getInt(CameraSettings.VIDEO_AUDIO_BITRATE, 128_000) / 1000} kbps" else "Tanpa audio"
             val stabilization = if (settings.getBoolean(CameraSettings.VIDEO_STABILIZATION, false) && videoStabilizationSupported) "Stabilisasi EIS: aktif" else "Stabilisasi EIS: tidak aktif"
-            val details = "Profil rekam saat ini\\n${videoWidth} × ${videoHeight} px · ${videoFrameRate} fps\\n${videoBitRate / 1_000_000f} Mbps · $codec\\n$audio\\n$stabilization"
+            val details = "Profil rekam saat ini\n${videoWidth} × ${videoHeight} px · ${videoFrameRate} fps\n${videoBitRate / 1_000_000f} Mbps · $codec\n$audio\n$stabilization"
             AlertDialog.Builder(this)
                 .setTitle("Kontrol video")
                 .setMessage(details)
