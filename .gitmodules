@@ -1,0 +1,3 @@
+[submodule "third_party/motioncam-newlife"]
+	path = third_party/motioncam-newlife
+	url = https://github.com/Stanislav-Povolotsky/motioncam-newlife.git
