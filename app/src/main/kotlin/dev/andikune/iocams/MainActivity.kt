@@ -201,6 +201,7 @@ class MainActivity : AppCompatActivity() {
         }
         capturePreview.visibility = View.VISIBLE
         capturePreview.setOnClickListener { openGallery() }
+        refreshLatestMediaThumbnail()
         manualControlSwitch.setOnCheckedChangeListener { _, checked ->
             if (checked && !manualSensorSupported) {
                 manualControlSwitch.isChecked = false
@@ -855,6 +856,24 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.zslModeBtn).setTextColor(if (!videoModeEnabled && !portraitModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         portraitModeButton.setTextColor(if (portraitModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else if (portraitModeEnabled) "Ambil foto potret" else "Ambil foto"
+    }
+
+    private fun refreshLatestMediaThumbnail() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        try {
+            val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED)
+            contentResolver.query(collection, projection, "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf("%DCIM/iOCam%"), "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
+                    val uri = Uri.withAppendedPath(collection, id.toString())
+                    lastPhotoUri = uri
+                    capturePreview.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(160, 160), null))
+                }
+            }
+        } catch (_: Exception) {
+            // Keep the neutral gallery shortcut if media indexing is not available.
+        }
     }
 
     private fun openGallery() {
