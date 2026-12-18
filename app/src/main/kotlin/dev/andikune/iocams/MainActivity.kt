@@ -199,7 +199,7 @@ class MainActivity : AppCompatActivity() {
             settings.edit().putBoolean(CameraSettings.GRID, enabled).apply()
             applyDisplaySettings()
         }
-        capturePreview.visibility = View.GONE
+        capturePreview.visibility = View.VISIBLE
         capturePreview.setOnClickListener { openGallery() }
         manualControlSwitch.setOnCheckedChangeListener { _, checked ->
             if (checked && !manualSensorSupported) {
@@ -859,7 +859,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun openGallery() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "image/*"
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
             addCategory(Intent.CATEGORY_OPENABLE)
         }
         try {
