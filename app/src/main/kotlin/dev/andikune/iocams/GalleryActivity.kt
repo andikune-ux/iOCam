@@ -274,7 +274,7 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     private fun openItem(item: MediaItem) {
-        val list = displayedItems.toList()
+        val list = visibleItems()
         val index = list.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
         startActivity(Intent(this, MediaViewerActivity::class.java).apply {
             putStringArrayListExtra(MediaViewerActivity.EXTRA_ITEMS, ArrayList(list.map { it.uri.toString() }))
