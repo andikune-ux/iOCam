@@ -23,6 +23,7 @@ object CameraSettings {
     const val VIDEO_CODEC = "video_codec"
     const val VIDEO_AUDIO = "video_audio"
     const val VIDEO_AUDIO_BITRATE = "video_audio_bitrate"
+    const val VIDEO_STABILIZATION = "video_stabilization"
     const val JPEG_QUALITY = "jpeg_quality"
     const val TIMER = "timer"
     const val GRID = "grid"
@@ -143,6 +144,8 @@ class SettingsActivity : AppCompatActivity() {
             choice("Kualitas audio", videoAudioBitrateLabel(), arrayOf("96 kbps", "128 kbps", "192 kbps")) { i ->
                 prefs.edit().putInt(CameraSettings.VIDEO_AUDIO_BITRATE, intArrayOf(96_000, 128_000, 192_000)[i]).apply(); recreate()
             }
+            divider()
+            toggle("Stabilisasi video", "Aktifkan EIS Camera2 jika didukung kamera. Pada resolusi/FPS tertentu perangkat dapat menonaktifkannya.", CameraSettings.VIDEO_STABILIZATION, false)
         }
         section("TAMPILAN")
         card {
