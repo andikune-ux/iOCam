@@ -133,15 +133,10 @@ class GalleryActivity : AppCompatActivity() {
     }
 
     private fun openItem(item: MediaItem) {
-        val mime = if (item.isVideo) "video/*" else "image/*"
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(item.uri, mime)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            })
-        } catch (_: Exception) {
-            Toast.makeText(this, "Tidak ada aplikasi untuk membuka media ini.", Toast.LENGTH_SHORT).show()
-        }
+        startActivity(Intent(this, MediaViewerActivity::class.java).apply {
+            putExtra(MediaViewerActivity.EXTRA_URI, item.uri.toString())
+            putExtra(MediaViewerActivity.EXTRA_VIDEO, item.isVideo)
+        })
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
