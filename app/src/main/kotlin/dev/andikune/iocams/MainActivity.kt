@@ -719,6 +719,7 @@ class MainActivity : AppCompatActivity() {
         if (livePhotoEnabled) { Toast.makeText(this, "Matikan Live Photo sebelum mengganti mode video.", Toast.LENGTH_SHORT).show(); return }
         if (videoRecording) { Toast.makeText(this, "Hentikan rekaman sebelum mengganti mode.", Toast.LENGTH_SHORT).show(); return }
         videoModeEnabled = !videoModeEnabled
+        if (videoModeEnabled && manualExposureEnabled) manualControlSwitch.isChecked = false
         updateCaptureModeUi()
         Toast.makeText(this, if (videoModeEnabled) "Mode video" else "Mode foto", Toast.LENGTH_SHORT).show()
     }
@@ -733,8 +734,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCaptureModeUi() {
-        nightModeButton.isEnabled = !videoModeEnabled && !manualExposureEnabled
+        nightModeButton.isEnabled = nightSceneSupported && !videoModeEnabled && !manualExposureEnabled
         burstModeButton.isEnabled = !videoModeEnabled
+        manualControlSwitch.isEnabled = manualSensorSupported && !videoModeEnabled
         videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         findViewById<TextView>(R.id.zslModeBtn).setTextColor(if (!videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
         captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else "Ambil foto"
