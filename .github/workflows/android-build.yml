@@ -1,0 +1,294 @@
+name: iOCam Android CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# A newer push supersedes queued/running CI for the same branch.
+concurrency:
+  group: iocam-android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Source validation is the only shared prerequisite. APK build, tests, lint,
+# and the MotionCam dependency audit then run as independent parallel jobs.
+
+jobs:
+  verify-source:
+    if: github.ref == 'refs/heads/master' || github.event_name == 'pull_request'
+    name: Verify source and pinned MotionCam
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source and pinned submodule
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Verify pinned MotionCam source and license
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f third_party/motioncam-newlife/LICENSE
+          test -f third_party/motioncam-newlife/MotionCam-Android/MotionCam/CMakeLists.txt
+          ACTUAL="$(git -C third_party/motioncam-newlife rev-parse HEAD)"
+          EXPECTED="93b529b554a09e8bc366b19711aee3905cb5346a"
+          test "$ACTUAL" = "$EXPECTED"
+          grep -q "GNU GENERAL PUBLIC LICENSE" third_party/motioncam-newlife/LICENSE
+          echo "MotionCam pinned revision verified: $ACTUAL"
+
+      - name: Verify native audit tooling and documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s scripts/verify_motioncam_native_deps.sh
+          grep -F "57 active imported static-library targets" MOTIONCAM_NATIVE_DEPENDENCIES.md
+          grep -F "Native library compilation/loading in iOCam: not enabled." MOTIONCAM_NATIVE_DEPENDENCIES.md
+
+  motioncam-audit:
+    name: MotionCam native dependency audit
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pinned source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Report arm64-v8a native dependency readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-reports
+          bash scripts/verify_motioncam_native_deps.sh --report-only | tee build-reports/motioncam-native-dependencies.txt
+
+      - name: Upload MotionCam audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-motioncam-audit
+          path: build-reports/motioncam-native-dependencies.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  debug-apk:
+    name: Build and verify debug APK
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify debug APK package and permanent certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' APKS < <(find app/build/outputs/apk/debug -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+          EXPECTED_PACKAGE="dev.andikune.iocams"
+          EXPECTED_CERT="b856b08cd6f0ef085d7a43d314a09b5ddcdb1d444110c4214b85afeac545e249"
+          for APK in "${APKS[@]}"; do
+            BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+            grep -F "package: name='$EXPECTED_PACKAGE'" <<< "$BADGING"
+            SIGNATURE="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK")"
+            FINGERPRINT="$(sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' <<< "$SIGNATURE" | head -n1 | tr '[:upper:]' '[:lower:]')"
+            test "$FINGERPRINT" = "$EXPECTED_CERT"
+            sha256sum "$APK"
+          done
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release-apk:
+    name: Build and verify signed release APK
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Verify existing stable signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_SOURCE="signing/iocam-release.keystore.base64"
+          test -s "$KEY_SOURCE"
+          KEYSTORE="$RUNNER_TEMP/iocam-release.keystore"
+          base64 --decode "$KEY_SOURCE" > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey > "$RUNNER_TEMP/iocam-certificate.txt"
+          ACTUAL_CERT="$(sed -nE 's/^[[:space:]]*SHA256:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/iocam-certificate.txt" | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT="b856b08cd6f0ef085d7a43d314a09b5ddcdb1d444110c4214b85afeac545e249"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::Signing certificate differs from the established iOCam certificate. Build stopped to protect update compatibility."
+            exit 1
+          fi
+          echo "Established iOCam signing certificate verified."
+
+      - name: Build signed release APK
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify release APK package, version, and signature
+        id: verify-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' APKS < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+          EXPECTED_PACKAGE="dev.andikune.iocams"
+          EXPECTED_CERT="b856b08cd6f0ef085d7a43d314a09b5ddcdb1d444110c4214b85afeac545e249"
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle | head -n1)"
+          VERSION_CODE="$(sed -nE "s/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p" app/build.gradle | head -n1)"
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          CHECKSUM_FILE="app/build/outputs/apk/release/SHA256SUMS.txt"
+          : > "$CHECKSUM_FILE"
+          for APK in "${APKS[@]}"; do
+            BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+            grep -F "package: name='$EXPECTED_PACKAGE' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" <<< "$BADGING"
+            SIGNATURE="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK")"
+            FINGERPRINT="$(sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' <<< "$SIGNATURE" | head -n1 | tr '[:upper:]' '[:lower:]')"
+            test "$FINGERPRINT" = "$EXPECTED_CERT"
+            sha256sum "$APK" >> "$CHECKSUM_FILE"
+          done
+          cat "$CHECKSUM_FILE"
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-release-apk
+          path: |
+            app/build/outputs/apk/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  unit-test:
+    name: Android unit tests
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Run JVM unit tests
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  lint:
+    name: Android lint
+    runs-on: ubuntu-latest
+    needs: verify-source
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Prepare Android build environment
+        uses: ./.github/actions/setup-android
+
+      - name: Run Android lint
+        run: ./gradlew --no-daemon --stacktrace :app:lintDebug
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocam-lint-reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if-no-files-found: ignore
+          retention-days: 14
+ 
+  ci-summary:
+    if: always() && (github.ref == 'refs/heads/master' || github.event_name == 'pull_request')
+    name: CI result summary
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - verify-source
+      - motioncam-audit
+      - debug-apk
+      - release-apk
+      - unit-test
+      - lint
+    steps:
+      - name: Report independent job results
+        env:
+          VERIFY_SOURCE: ${{ needs.verify-source.result }}
+          MOTIONCAM_AUDIT: ${{ needs.motioncam-audit.result }}
+          DEBUG_APK: ${{ needs.debug-apk.result }}
+          RELEASE_APK: ${{ needs.release-apk.result }}
+          UNIT_TEST: ${{ needs.unit-test.result }}
+          LINT: ${{ needs.lint.result }}
+        shell: bash
+        run: |
+          {
+            echo "## iOCam Android CI"
+            echo ""
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| Source verification | $VERIFY_SOURCE |"
+            echo "| MotionCam dependency audit | $MOTIONCAM_AUDIT |"
+            echo "| Debug APK | $DEBUG_APK |"
+            echo "| Release APK | $RELEASE_APK |"
+            echo "| Unit tests | $UNIT_TEST |"
+            echo "| Android lint | $LINT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for result in "$VERIFY_SOURCE" "$MOTIONCAM_AUDIT" "$DEBUG_APK" "$RELEASE_APK" "$UNIT_TEST" "$LINT"; do
+            if [ "$result" != "success" ]; then
+              echo "::error::At least one required CI job did not succeed."
+              exit 1
+            fi
+          done
