@@ -327,7 +327,7 @@ class SettingsActivity : AppCompatActivity() {
                 val ranges = manager.getCameraCharacteristics(id)
                     .get(android.hardware.camera2.CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
                     .orEmpty()
-                listOf(24, 25, 30, 48, 50, 60, 120, 240).forEach { fps ->
+                listOf(24, 25, 30, 48, 50, 60).forEach { fps ->
                     if (ranges.any { it.lower <= fps && it.upper >= fps }) supported.add(fps)
                 }
             }
