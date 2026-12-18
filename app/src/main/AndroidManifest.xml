@@ -30,8 +30,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/paths" />
         </provider>
-        <activity android:name=".MediaViewerActivity" android:exported="false" />
-        <activity android:name=".GalleryActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
