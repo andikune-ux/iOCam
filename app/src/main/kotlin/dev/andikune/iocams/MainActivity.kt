@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nightModeButton: TextView
     private lateinit var burstModeButton: TextView
     private lateinit var videoModeButton: TextView
+    private lateinit var portraitModeButton: TextView
+    private lateinit var galleryModeButton: TextView
     private lateinit var livePhotoButton: TextView
     private lateinit var manualControlSwitch: Switch
     private lateinit var manualShutterSeekBar: SeekBar
@@ -103,6 +105,8 @@ class MainActivity : AppCompatActivity() {
     private var maxAeRegions = 0
     private var torchEnabled = false
     private var nightSceneSupported = false
+    private var portraitSceneSupported = false
+    private var portraitModeEnabled = false
     private var nightModeEnabled = false
     private var burstModeEnabled = false
     private var burstCaptureInProgress = false
@@ -165,6 +169,8 @@ class MainActivity : AppCompatActivity() {
         nightModeButton = findViewById(R.id.nightModeBtn)
         burstModeButton = findViewById(R.id.burstModeBtn)
         videoModeButton = findViewById(R.id.videoModeBtn)
+        portraitModeButton = findViewById(R.id.portraitModeBtn)
+        galleryModeButton = findViewById(R.id.galleryModeBtn)
         livePhotoButton = findViewById(R.id.livePhotoBtn)
         manualControlSwitch = findViewById(R.id.manualControlSwitch)
         manualShutterSeekBar = findViewById(R.id.manualControlShutterSpeedSeekBar)
@@ -184,8 +190,10 @@ class MainActivity : AppCompatActivity() {
         flashButton.setOnClickListener { toggleTorch() }
         nightModeButton.setOnClickListener { toggleNightMode() }
         burstModeButton.setOnClickListener { toggleBurstMode() }
-        videoModeButton.setOnClickListener { toggleVideoMode() }
+        videoModeButton.setOnClickListener { selectVideoMode() }
         findViewById<View>(R.id.zslModeBtn).setOnClickListener { selectPhotoMode() }
+        portraitModeButton.setOnClickListener { selectPortraitMode() }
+        galleryModeButton.setOnClickListener { openGallery() }
         livePhotoButton.setOnClickListener { toggleLivePhotoMode() }
         timerQuickButton.setOnClickListener { cycleTimerSetting() }
         resolutionQuickButton.setOnClickListener { cycleResolutionSetting() }
@@ -422,9 +430,12 @@ class MainActivity : AppCompatActivity() {
             }
             configureManualExposureRanges()
             flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            nightSceneSupported = characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
-                ?.contains(CaptureRequest.CONTROL_SCENE_MODE_NIGHT) == true
+            val availableScenes = characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet().orEmpty()
+            nightSceneSupported = availableScenes.contains(CaptureRequest.CONTROL_SCENE_MODE_NIGHT)
+            portraitSceneSupported = availableScenes.contains(CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT)
             nightModeButton.isEnabled = nightSceneSupported
+            portraitModeButton.isEnabled = portraitSceneSupported
+            portraitModeButton.alpha = if (portraitSceneSupported) 1f else 0.45f
             nightModeButton.alpha = if (nightSceneSupported) 1f else 0.45f
             flashButton.visibility = if (flashAvailable) View.VISIBLE else View.GONE
             chooseOutputSizes(characteristics)
@@ -707,9 +718,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun applySceneMode(builder: CaptureRequest.Builder) {
-        if (nightModeEnabled && nightSceneSupported && !manualExposureEnabled) {
+        val scene = when {
+            portraitModeEnabled && portraitSceneSupported -> CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT
+            nightModeEnabled && nightSceneSupported && !manualExposureEnabled -> CaptureRequest.CONTROL_SCENE_MODE_NIGHT
+            else -> CaptureRequest.CONTROL_SCENE_MODE_DISABLED
+        }
+        if (scene != CaptureRequest.CONTROL_SCENE_MODE_DISABLED) {
             builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
-            builder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_NIGHT)
+            builder.set(CaptureRequest.CONTROL_SCENE_MODE, scene)
         } else {
             builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
             builder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
@@ -780,31 +796,77 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toggleVideoMode() {
-        if (livePhotoEnabled) { Toast.makeText(this, "Matikan Live Photo sebelum mengganti mode video.", Toast.LENGTH_SHORT).show(); return }
-        if (videoRecording) { Toast.makeText(this, "Hentikan rekaman sebelum mengganti mode.", Toast.LENGTH_SHORT).show(); return }
-        videoModeEnabled = !videoModeEnabled
-        if (videoModeEnabled && manualExposureEnabled) manualControlSwitch.isChecked = false
+    private fun canChangeCaptureMode(): Boolean {
+        if (videoRecording) {
+            Toast.makeText(this, "Hentikan rekaman sebelum mengganti mode.", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (livePhotoPending) {
+            Toast.makeText(this, "Tunggu Motion Photo selesai disimpan.", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
+    }
+
+    private fun selectVideoMode() {
+        if (!canChangeCaptureMode()) return
+        if (livePhotoEnabled) {
+            Toast.makeText(this, "Matikan Live Photo sebelum memakai video.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        videoModeEnabled = true
+        portraitModeEnabled = false
+        nightModeEnabled = false
+        if (manualExposureEnabled) manualControlSwitch.isChecked = false
         updateCaptureModeUi()
-        Toast.makeText(this, if (videoModeEnabled) "Mode video" else "Mode foto", Toast.LENGTH_SHORT).show()
     }
 
     private fun selectPhotoMode() {
-        if (videoRecording) {
-            Toast.makeText(this, "Hentikan rekaman sebelum kembali ke mode foto.", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (!canChangeCaptureMode()) return
         videoModeEnabled = false
+        portraitModeEnabled = false
         updateCaptureModeUi()
     }
 
+    private fun selectPortraitMode() {
+        if (!canChangeCaptureMode()) return
+        if (!portraitSceneSupported) {
+            Toast.makeText(this, "Mode Potret tidak didukung sensor kamera ini.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (livePhotoEnabled) {
+            Toast.makeText(this, "Matikan Live Photo sebelum memakai Potret.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        videoModeEnabled = false
+        portraitModeEnabled = true
+        nightModeEnabled = false
+        if (manualExposureEnabled) manualControlSwitch.isChecked = false
+        updateCaptureModeUi()
+        updatePreviewExposure()
+    }
+
     private fun updateCaptureModeUi() {
-        nightModeButton.isEnabled = nightSceneSupported && !videoModeEnabled && !manualExposureEnabled
-        burstModeButton.isEnabled = !videoModeEnabled
-        manualControlSwitch.isEnabled = manualSensorSupported && !videoModeEnabled
+        nightModeButton.isEnabled = nightSceneSupported && !videoModeEnabled && !portraitModeEnabled && !manualExposureEnabled
+        burstModeButton.isEnabled = !videoModeEnabled && !portraitModeEnabled
+        livePhotoButton.isEnabled = !videoModeEnabled && !portraitModeEnabled
+        manualControlSwitch.isEnabled = manualSensorSupported && !videoModeEnabled && !portraitModeEnabled
         videoModeButton.setTextColor(if (videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
-        findViewById<TextView>(R.id.zslModeBtn).setTextColor(if (!videoModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
-        captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else "Ambil foto"
+        findViewById<TextView>(R.id.zslModeBtn).setTextColor(if (!videoModeEnabled && !portraitModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        portraitModeButton.setTextColor(if (portraitModeEnabled) getColor(R.color.accentText) else getColor(R.color.white))
+        captureButton.contentDescription = if (videoModeEnabled) "Mulai rekaman video" else if (portraitModeEnabled) "Ambil foto potret" else "Ambil foto"
+    }
+
+    private fun openGallery() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Buka galeri"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Aplikasi galeri tidak tersedia.", Toast.LENGTH_SHORT).show()
+        }
     }
     private fun toggleLivePhotoMode() {
         if (videoRecording || videoModeEnabled) { Toast.makeText(this, "Live Photo hanya tersedia pada mode foto.", Toast.LENGTH_SHORT).show(); return }
