@@ -1,5 +1,6 @@
 package dev.andikune.iocams
 
+import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaCodec
@@ -59,6 +60,7 @@ class LivePhotoRecorder(
     val inputSurface: Surface
         get() = encoderSurface ?: throw IllegalStateException("Encoder belum disiapkan")
 
+    @SuppressLint("MissingPermission")
     fun start() {
         check(hasAudioPermission()) { "Izin mikrofon belum diberikan" }
         val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -132,6 +134,7 @@ class LivePhotoRecorder(
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun captureAudio(record: AudioRecord, codec: MediaCodec, sampleRate: Int) {
         val pcm = ByteArray(8192)
         val basePtsUs = System.nanoTime() / 1000L
