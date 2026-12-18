@@ -508,7 +508,7 @@ class MainActivity : AppCompatActivity() {
             val info = cameraManager.getCameraCharacteristics(id)
             if (info.get(CameraCharacteristics.LENS_FACING) == facing) return id
         }
-        return cameraManager.cameraIdList.firstOrNull()
+        return null
     }
 
     private fun chooseOutputSizes(characteristics: CameraCharacteristics) {
@@ -1472,13 +1472,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun switchCamera() {
-        lensFacing = if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+        if (capturing || burstCaptureInProgress || livePhotoPending || videoRecording) {
+            Toast.makeText(this, "Tunggu proses kamera selesai sebelum berganti kamera.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val targetFacing = if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
             CameraCharacteristics.LENS_FACING_FRONT
         } else {
             CameraCharacteristics.LENS_FACING_BACK
         }
+        val targetCameraId = try {
+            findCameraId(targetFacing)
+        } catch (error: CameraAccessException) {
+            Toast.makeText(this, "Daftar kamera tidak dapat dibaca.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (targetCameraId == null) {
+            val targetName = if (targetFacing == CameraCharacteristics.LENS_FACING_FRONT) "depan" else "belakang"
+            Toast.makeText(this, "Kamera $targetName tidak tersedia pada perangkat ini.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        lensFacing = targetFacing
         closeCamera()
-        if (previewView.isAvailable) openCamera()
+        if (previewView.isAvailable && hasCameraPermission()) openCamera()
     }
 
     private fun configureTransform(viewWidth: Int, viewHeight: Int) {
