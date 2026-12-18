@@ -858,16 +858,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openGallery() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
-            addCategory(Intent.CATEGORY_OPENABLE)
-        }
-        try {
-            startActivity(Intent.createChooser(intent, "Buka galeri"))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Aplikasi galeri tidak tersedia.", Toast.LENGTH_SHORT).show()
-        }
+        startActivity(Intent(this, GalleryActivity::class.java))
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
     private fun toggleLivePhotoMode() {
         if (videoRecording || videoModeEnabled) { Toast.makeText(this, "Live Photo hanya tersedia pada mode foto.", Toast.LENGTH_SHORT).show(); return }
