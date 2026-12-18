@@ -246,8 +246,8 @@
                     android:id="@+id/switchCameraBtn"
                     android:layout_width="50dp"
                     android:layout_height="50dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:layout_marginStart="20dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="20dp"
                     android:background="@drawable/bg_round_button"
                     android:padding="13dp"
                     android:src="@drawable/outline_autorenew_24"
@@ -275,12 +275,12 @@
                     android:id="@+id/capturePreview"
                     android:layout_width="50dp"
                     android:layout_height="50dp"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginEnd="20dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:layout_marginStart="20dp"
                     android:background="@drawable/bg_round_button"
                     android:padding="2dp"
                     android:scaleType="centerCrop"
-                    android:contentDescription="Lihat foto terakhir" />
+                    android:contentDescription="Buka galeri foto dan video" />
 
             </FrameLayout>
 
@@ -334,15 +334,17 @@
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/galleryModeBtn"
+                        android:id="@+id/panoramaModeBtn"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center"
-                        android:text="GALERI"
+                        android:text="PANORAMA"
                         android:textColor="@color/white"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textSize="11sp"
+                        android:alpha="0.55"
+                        android:enabled="false"
+                        android:contentDescription="Mode Panorama belum tersedia" />
                 </LinearLayout>
 
                 <LinearLayout
