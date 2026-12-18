@@ -32,7 +32,10 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
+import android.util.Range
 import android.widget.ImageView
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -63,6 +66,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var burstModeButton: TextView
     private lateinit var videoModeButton: TextView
     private lateinit var livePhotoButton: TextView
+    private lateinit var manualControlSwitch: Switch
+    private lateinit var manualShutterSeekBar: SeekBar
+    private lateinit var manualIsoSeekBar: SeekBar
+    private lateinit var manualShutterText: TextView
+    private lateinit var manualIsoText: TextView
+    private var manualSensorSupported = false
+    private var sensitivityRange: Range<Int>? = null
+    private var exposureTimeRange: Range<Long>? = null
+    private var manualExposureEnabled = false
+    private var manualIso = 100
+    private var manualExposureTimeNs = 10_000_000L
     private var lastConfiguredResolution: String? = null
     private val settings by lazy { getSharedPreferences(CameraSettings.PREFS, Context.MODE_PRIVATE) }
     private val timerHandler = Handler()
@@ -134,6 +148,11 @@ class MainActivity : AppCompatActivity() {
         burstModeButton = findViewById(R.id.burstModeBtn)
         videoModeButton = findViewById(R.id.videoModeBtn)
         livePhotoButton = findViewById(R.id.livePhotoBtn)
+        manualControlSwitch = findViewById(R.id.manualControlSwitch)
+        manualShutterSeekBar = findViewById(R.id.manualControlShutterSpeedSeekBar)
+        manualIsoSeekBar = findViewById(R.id.manualControlIsoSeekBar)
+        manualShutterText = findViewById(R.id.manualControlShutterSpeedText)
+        manualIsoText = findViewById(R.id.manualControlIsoText)
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
@@ -156,10 +175,22 @@ class MainActivity : AppCompatActivity() {
         }
         capturePreview.visibility = View.GONE
         capturePreview.setOnClickListener { openLastPhoto() }
+        manualControlSwitch.setOnCheckedChangeListener { _, checked ->
+            if (checked && !manualSensorSupported) {
+                manualControlSwitch.isChecked = false
+                Toast.makeText(this, "Sensor manual tidak didukung kamera ini.", Toast.LENGTH_SHORT).show()
+            } else {
+                manualExposureEnabled = checked
+                findViewById<View>(R.id.cameraManualControlFrame).visibility = if (checked) View.VISIBLE else View.GONE
+                updateExposureLabels()
+                updatePreviewExposure()
+            }
+        }
+        manualShutterSeekBar.setOnSeekBarChangeListener(exposureSeekListener(true))
+        manualIsoSeekBar.setOnSeekBarChangeListener(exposureSeekListener(false))
 
-        // Keep the original camera controls and grid, but hide modes that still
-        // depend on the removed RAW/HDR processing engine.
-        findViewById<View>(R.id.manualControlsFrame).visibility = View.GONE
+        // Kontrol manual Camera2 hanya aktif bila sensor mendukung MANUAL_SENSOR.
+        findViewById<View>(R.id.manualControlsFrame).visibility = View.VISIBLE
         findViewById<View>(R.id.previewAdjustments).visibility = View.GONE
         findViewById<View>(R.id.rawEnableBtn).visibility = View.GONE
         findViewById<View>(R.id.hdrEnableBtn).visibility = View.GONE
@@ -328,6 +359,19 @@ class MainActivity : AppCompatActivity() {
             }
             selectedCameraId = cameraId
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+            manualSensorSupported = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true
+            sensitivityRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            exposureTimeRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            manualSensorSupported = manualSensorSupported && sensitivityRange != null && exposureTimeRange != null
+            manualControlSwitch.isEnabled = manualSensorSupported
+            manualControlSwitch.alpha = if (manualSensorSupported) 1f else 0.45f
+            if (!manualSensorSupported) {
+                manualExposureEnabled = false
+                manualControlSwitch.isChecked = false
+                findViewById<View>(R.id.cameraManualControlFrame).visibility = View.GONE
+            }
+            configureManualExposureRanges()
             flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             nightSceneSupported = characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
                 ?.contains(CaptureRequest.CONTROL_SCENE_MODE_NIGHT) == true
@@ -442,6 +486,7 @@ class MainActivity : AppCompatActivity() {
                 addTarget(surface)
                 if (liveSurface != null) addTarget(liveSurface)
                 applySceneMode(this)
+                applyExposureControls(this)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.FLASH_MODE, if (torchEnabled && flashAvailable) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             }
@@ -489,6 +534,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun configureManualExposureRanges() {
+        val isoRange = sensitivityRange ?: return
+        val timeRange = exposureTimeRange ?: return
+        manualIso = manualIso.coerceIn(isoRange.lower, isoRange.upper)
+        manualExposureTimeNs = manualExposureTimeNs.coerceIn(timeRange.lower, timeRange.upper)
+        manualIsoSeekBar.max = 100
+        manualShutterSeekBar.max = 100
+        manualIsoSeekBar.progress = isoToProgress(manualIso, isoRange)
+        manualShutterSeekBar.progress = exposureToProgress(manualExposureTimeNs, timeRange)
+        updateExposureLabels()
+    }
+
+    private fun isoToProgress(value: Int, range: Range<Int>): Int {
+        val span = (range.upper - range.lower).coerceAtLeast(1)
+        return (((value - range.lower).toFloat() / span) * 100f).toInt().coerceIn(0, 100)
+    }
+
+    private fun exposureToProgress(value: Long, range: Range<Long>): Int {
+        val low = range.lower.toDouble().coerceAtLeast(1.0)
+        val high = range.upper.toDouble().coerceAtLeast(low + 1.0)
+        val ratio = kotlin.math.ln(value.toDouble().coerceIn(low, high) / low) / kotlin.math.ln(high / low)
+        return (ratio * 100.0).toInt().coerceIn(0, 100)
+    }
+
+    private fun exposureSeekListener(isShutter: Boolean) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (!fromUser) return
+            if (isShutter) {
+                val range = exposureTimeRange ?: return
+                val low = range.lower.toDouble().coerceAtLeast(1.0)
+                val high = range.upper.toDouble().coerceAtLeast(low + 1.0)
+                manualExposureTimeNs = (low * kotlin.math.exp(kotlin.math.ln(high / low) * progress / 100.0)).toLong().coerceIn(range.lower, range.upper)
+            } else {
+                val range = sensitivityRange ?: return
+                manualIso = (range.lower + ((range.upper - range.lower) * progress / 100f).toInt()).coerceIn(range.lower, range.upper)
+            }
+            updateExposureLabels()
+            updatePreviewExposure()
+        }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+    }
+
+    private fun updateExposureLabels() {
+        if (!::manualShutterText.isInitialized) return
+        val seconds = manualExposureTimeNs / 1_000_000_000.0
+        val shutter = if (seconds >= 1.0) String.format(Locale.US, "%.1fs", seconds) else "1/${(1.0 / seconds).toInt().coerceAtLeast(1)}"
+        manualShutterText.text = "Rana  $shutter"
+        manualIsoText.text = "ISO  $manualIso"
+        findViewById<TextView>(R.id.infoShutterSpeedText).text = shutter
+        findViewById<TextView>(R.id.infoIsoText).text = "ISO $manualIso"
+    }
+
+    private fun applyExposureControls(builder: CaptureRequest.Builder) {
+        if (manualExposureEnabled && manualSensorSupported) {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, manualIso)
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, manualExposureTimeNs)
+        } else {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+        }
+    }
+
+    private fun updatePreviewExposure() {
+        val request = previewBuilder ?: return
+        val session = captureSession ?: return
+        try {
+            applyExposureControls(request)
+            session.setRepeatingRequest(request.build(), null, backgroundHandler)
+        } catch (_: CameraAccessException) {
+            Toast.makeText(this, "Pengaturan eksposur gagal diterapkan.", Toast.LENGTH_SHORT).show()
+        }
+    }
     private fun applySceneMode(builder: CaptureRequest.Builder) {
         if (nightModeEnabled && nightSceneSupported) {
             builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
@@ -749,6 +867,7 @@ class MainActivity : AppCompatActivity() {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(readerSurface)
                 applySceneMode(this)
+                applyExposureControls(this)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
                 set(CaptureRequest.JPEG_QUALITY, settings.getInt(CameraSettings.JPEG_QUALITY, 95).coerceIn(50, 100).toByte())
